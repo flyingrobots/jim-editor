@@ -127,4 +127,7 @@ test('expander versions, imported helper names and glob-shadowed std macros keep
   assert.deepEqual(kept(derived, '1.0.229'), ['crates/x/src/x.rs']);
   assert.deepEqual(kept(`use evil::serde;\n${derived}`), ['crates/x/src/x.rs']);
   assert.deepEqual(kept('use evil::*;\npub fn f() { println!("x"); }'), ['crates/x/src/x.rs']);
+  assert.deepEqual(kept('use {std::fmt, evil::*};\npub fn f() { println!("x"); }'), ['crates/x/src/x.rs']);
+  assert.deepEqual(kept('#[macro_use]\nextern crate evil;\npub fn f() { println!("x"); }'), ['crates/x/src/x.rs']);
+  assert.deepEqual(kept('use std::{fmt, collections::*};\npub fn f() { println!("x"); }'), []);
 });
