@@ -10,7 +10,7 @@
 
 use bytes::Bytes;
 use jedit_echo_host::rope::edit_schedule::{
-    edit_schedule, encode_input, ScheduleEdit, ScheduleTypes,
+    edit_schedule, encode_input, ScheduleEdit, ScheduleError, ScheduleTypes,
 };
 use serde_json::Value;
 use warp_core::{
@@ -30,6 +30,11 @@ const VECTORS: &str = include_str!(concat!(
 const DEEP_VECTORS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../contracts/jedit/acceptance/replace-range-schema-2/edit-schedule-v1.deep-vectors.json"
+));
+
+const CAP_VECTORS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../contracts/jedit/acceptance/replace-range-schema-2/edit-schedule-v1.cap-vectors.json"
 ));
 
 fn id(value: &Value) -> [u8; 32] {
@@ -93,6 +98,7 @@ fn jims_builder_writes_the_reference_schedule_for_every_fixture_case() {
     let expected = vectors["vectors"].as_array().expect("vectors");
     assert_eq!(cases.len(), expected.len(), "one vector per fixture case");
     assert!(cases.len() >= 64);
+    let mut refused = 0;
     for (case, vector) in cases.iter().zip(expected) {
         assert_eq!(case["id"], vector["id"], "vectors follow the fixture order");
         let graph = store(profile, &case["basis"]);
@@ -105,13 +111,112 @@ fn jims_builder_writes_the_reference_schedule_for_every_fixture_case() {
             end_byte: invocation["endByte"].as_str().unwrap().parse().unwrap(),
             replacement: &replacement,
         };
-        let schedule = edit_schedule(&graph, types, &edit).expect("schedule");
+        let built = edit_schedule(&graph, types, &edit);
+        // A plan past capacity is refused (#446); the vector still carries
+        // the truncated input the operation is tested to refuse.
+        if let Some(kind) = vector["builderError"].as_str() {
+            assert_eq!(
+                built.map_err(|error| kind_of(&error)),
+                Err(kind),
+                "case {}",
+                case["id"]
+            );
+            refused += 1;
+            continue;
+        }
+        let schedule = built.expect("schedule");
         let input = encode_input(graph.warp_id(), &edit, &schedule);
         assert_eq!(
             hex::encode(input),
             vector["inputHex"].as_str().unwrap(),
             "case {}",
             case["id"]
+        );
+    }
+    assert_eq!(refused, 1, "cyclic-right-endpoint is refused");
+}
+
+fn kind_of(error: &ScheduleError) -> &'static str {
+    match error {
+        ScheduleError::TooManyRows(_) => "TooManyRows",
+        ScheduleError::TooManyEdges(_) => "TooManyEdges",
+        ScheduleError::TooManyOccurrences(_) => "TooManyOccurrences",
+    }
+}
+
+fn count_of(error: &ScheduleError) -> usize {
+    match error {
+        ScheduleError::TooManyRows(n)
+        | ScheduleError::TooManyEdges(n)
+        | ScheduleError::TooManyOccurrences(n) => *n,
+    }
+}
+
+/// Capacity (#446): exactly 128 occurrences build, one more is refused with
+/// `TooManyOccurrences` instead of a truncated schedule, over distinct and
+/// repeated subtrees alike. Same bytes or same error as the TS builder.
+#[test]
+fn jims_builder_refuses_a_plan_past_capacity() {
+    use sha2::{Digest, Sha256};
+    let fixtures: Value = serde_json::from_str(FIXTURES).expect("fixtures");
+    let cap: Value = serde_json::from_str(CAP_VECTORS).expect("cap vectors");
+    let profile = &fixtures["profile"];
+    let ty = |group: &str, kind: &str| TypeId(id(&profile[group][kind]["id"]));
+    let types = ScheduleTypes {
+        leaf: ty("nodeTypes", "Leaf"),
+        branch: ty("nodeTypes", "Branch"),
+        root: ty("edgeTypes", "root"),
+        left: ty("edgeTypes", "left"),
+        right: ty("edgeTypes", "right"),
+    };
+    let shapes = cap["shapes"].as_array().expect("shapes");
+    assert_eq!(shapes.len(), 4);
+    for shape in shapes {
+        let graph = store(profile, &shape["basis"]);
+        let invocation = &shape["invocation"];
+        let edit = ScheduleEdit {
+            buffer_id: NodeId(id(&invocation["bufferId"])),
+            basis_head_id: NodeId(id(&invocation["basisHeadId"])),
+            start_byte: invocation["startByte"].as_str().unwrap().parse().unwrap(),
+            end_byte: invocation["endByte"].as_str().unwrap().parse().unwrap(),
+            replacement: &[],
+        };
+        let built = edit_schedule(&graph, types, &edit);
+        if let Some(error) = shape.get("error") {
+            let got = built.expect_err("a plan past capacity is refused");
+            assert_eq!(
+                (kind_of(&got), count_of(&got) as u64),
+                (
+                    error["kind"].as_str().unwrap(),
+                    error["count"].as_u64().unwrap()
+                ),
+                "shape {}",
+                shape["shape"]
+            );
+            continue;
+        }
+        let schedule = built.expect("an exact-cap plan builds");
+        assert_eq!(
+            (
+                schedule.occurrences.len() as u64,
+                schedule.edges.len() as u64
+            ),
+            (
+                shape["occurrences"].as_u64().unwrap(),
+                shape["edges"].as_u64().unwrap()
+            ),
+            "shape {}",
+            shape["shape"]
+        );
+        let input = encode_input(graph.warp_id(), &edit, &schedule);
+        assert_eq!(
+            (input.len() as u64, hex::encode(Sha256::digest(&input))),
+            (
+                shape["inputBytes"].as_u64().unwrap(),
+                shape["inputSha256"].as_str().unwrap().to_owned()
+            ),
+            "shape {}",
+            shape["shape"]
         );
     }
 }

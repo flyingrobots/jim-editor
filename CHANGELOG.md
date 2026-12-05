@@ -10,6 +10,42 @@
   `tests/replace_range_envelope.rs` pin all three through Echo's Tick. The
   deep vectors grow from 72 to 75 cases.
 
+- The edit-schedule builders refuse a plan past capacity instead of sending a
+  truncated schedule (#446). `rope::edit_schedule` and the reference TS
+  builder check capacity before admitting each expansion and return
+  `TooManyOccurrences` (more than 128) or `TooManyEdges` (more than 256), with
+  the total the plan would need. New capacity vectors hold both builders to an
+  exact-cap success and a one-over refusal over distinct and repeated
+  subtrees. The fixture case `cyclic-right-endpoint` is now refused by the
+  builder; its vector keeps the truncated input, so the operation's own
+  `ContentIdentityMismatch` refusal stays tested. No other vector byte
+  changes.
+
+- The schema-2 row harness (`edict/replace-range/rope/runtime/`) derives its
+  read grants from the installed package's `key_declaration`, as Echo's Tick
+  does, instead of granting every rope edge type from the case list (#445).
+  Each case checks its grants against the declaration, and a negative case
+  withholds one range edge type the package reads and expects
+  `Read(FootprintLawViolation)`. The harness now admits profiled packages:
+  it takes the coordinate, authority and ceiling the package declares, sends
+  the tariff and static bound as the semantic budget, and uses the Tick host
+  policy's frame limits and range-edge cap (256).
+
+- The schedule version-1 design record in DL-0159 now says first-reference
+  row order is a new acceptance constraint (#484): a row permutation version 1
+  accepted before #473 must be canonicalized before resubmission. The static
+  bound and U increase recorded for #473 is attributed to the combined
+  row-order and `bufferKey`-limit patch, not to either fix alone; the receipt
+  charges stay fixture-specific and the static byte bound is not peak RSS.
+
+- DL-0159 states the oversize-replacement refusal as two layers (#482): the
+  published fixtures keep the model outcome `ResourceLimitExceeded` at
+  `envelope`, while the pinned executable returns
+  `BoundedRead(Evaluation(InvalidInput))` with no authored payload, which is
+  what callers observe. It replaces the claim that the decode refusal is not
+  a separate failure class. Fixture bytes and the Tick assertion are
+  unchanged.
+
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
   `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
   compiler checkout in CI, the README and the roadmap planning guide name the
@@ -17,6 +53,21 @@
   change. Dated design records and drafts keep their original links, which
   redirect. Format identifiers such as `jedit.text@2` and package names do not
   change.
+
+- The `echo / no text intrinsic` scan no longer skips a gated test module
+  (`#[cfg(test)] mod x;` or a gated `#[path]`) in a crate whose production
+  text invokes a macro that could declare it, such as `y::decl!(x);` from
+  another crate (#480). A macro is ruled out only as a standard macro, by its
+  in-tree `macro_rules!` body, or by an entry in
+  `scripts/ci/echo-macro-catalogue.json` (anyhow, serde_json, proptest,
+  wit-bindgen, thiserror, serde, clap, bytemuck, wasm-bindgen, quote)
+  checked against the exact version the invoking package locks. Attribute
+  and derive macros count. A built-in derive name imported or glob-imported
+  from another crate, an external glob beside a same-name Echo macro, a call
+  whose arguments carry `mod`, macro-definition text inside a string, and
+  Unicode macro names all keep the crate scanned (#489 review), as does a
+  local path (named or glob) to a name some `pub use` takes from another crate. Echo
+  `d1701c13` still reports 0 text names (413 files scanned).
 
 - The `echo / no text intrinsic` scan now proves a Rust file test-only when
   only a `#[path]` attribute declares it and no production text names it

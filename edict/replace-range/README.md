@@ -129,6 +129,19 @@ flat-text source above. They are not yet part of the locked package chain.
   (`contracts/jedit/acceptance/replace-range-schema-2/edit-schedule-v1.vectors.json`)
   byte for byte on every fixture case. The host still edits its schema-1
   rope natively, so nothing calls this builder in production yet.
+  Both builders check capacity before each expansion: a plan that needs more
+  than 128 occurrences or 256 edges is refused with `TooManyOccurrences` or
+  `TooManyEdges` (#446), never sent truncated. The capacity vectors
+  (`edit-schedule-v1.cap-vectors.json`, from
+  `tests/edit-schedule-cap-vectors.mjs`) hold both builders to an exact-cap
+  success and a one-over refusal, over distinct and repeated subtrees. The
+  head occurrence carries only the root edge and each later one at most two,
+  so 128 occurrences need at most 255 edges: `TooManyEdges` cannot fire
+  before `TooManyOccurrences` today. It guards a future cap change, and the
+  admission helpers' unit tests pin its exact-cap and one-over cases. The
+  fixture case `cyclic-right-endpoint` is refused this way; its vector keeps
+  the truncated input a careless host would send, so the operation's own
+  refusal stays tested.
 - The supported-input envelope (#440). An invocation's encoded input is
   at most 65,536 bytes (the lawpack's `maxInputBytes`), with at most 256
   node rows, 256 edge rows and 128 expanded occurrences, and a replacement
@@ -250,7 +263,16 @@ runs `rope/runtime/rows.rs` against a locked ReplaceRange package on
 `EffectPackageHost`, and judges each observation under the #296 read-set
 ruling. It reports retained passing out of 40 and the gap for each row. The
 Rust target is `#[ignore]`d and runs only through this script, because it
-needs a package that Echo admits (echo#1025). The runner observes outputs,
+needs a package that Echo admits (echo#1025). Its read grants come from the
+installed package's `key_declaration`, as Echo's Tick derives them (#445):
+the range edge types of the read `outgoingRange` keys and the node aperture
+of the full node keys, selected for each case's input. It checks those
+grants against the declaration on every case, and reruns the first
+committing case with one range edge type it read withheld, which must refuse
+with `Read(FootprintLawViolation)`, the refusal Tick reports. The invocation
+carries the package's declared coordinate, authority, ceiling and, for a
+profiled package, its tariff and static bound as the semantic budget. The
+runner observes outputs,
 effects, the witnessed read set and derivation. It does not yet observe the
 text after an edit, reachability or the committed write set: those need a
 committed Tick.

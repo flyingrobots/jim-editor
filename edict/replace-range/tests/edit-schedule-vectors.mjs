@@ -14,7 +14,8 @@ export const VECTORS = path.join(path.dirname(fileURLToPath(import.meta.url)), '
   'acceptance', 'replace-range-schema-2', 'edit-schedule-v1.vectors.json');
 
 export function scheduleVectors() {
-  return runtimeCases().map((item) => ({ id: item.id, inputHex: item.input.inputHex }));
+  return runtimeCases().map((item) => ({ id: item.id, inputHex: item.input.inputHex,
+    ...(item.builderError === undefined ? {} : { builderError: item.builderError }) }));
 }
 
 export const render = (vectors) => `${JSON.stringify({ scheduleVersion: 1, vectors }, null, 1)}\n`;

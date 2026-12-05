@@ -6,7 +6,7 @@ mod cases;
 mod runner;
 
 use echo_edict_canonical::{encode_canonical_cbor_v1 as encode, CanonicalValueV1 as Value};
-use runner::{edge, hash, run, Case, CaseNode, PackageUnderTest};
+use runner::{edge, hash, run, Case, CaseNode, Grants, PackageUnderTest};
 use warp_core::edict_effects::EffectMutation;
 use warp_core::edict_pure::EvaluationLimits;
 use warp_core::{EdgeKey, NodeId, TypeId, WarpId};
@@ -38,8 +38,8 @@ fn link_package() -> PackageUnderTest {
     PackageUnderTest {
         bytes: hex::decode(LINK_PACKAGE.trim()).expect("package hex"),
         pin: pin(LINK_PIN),
-        operation: "consumer.links.program@1.link",
-        authority_label: b"consumer.links.authority/v1",
+        operation: "consumer.links.program@1.link".into(),
+        authority: hash(b"echo:operation-profile:v1\0", b"consumer.links.authority/v1"),
         budget: (16_384, 4096, 4096),
         delegated: (16_384, 4096, 4096),
         limits: EvaluationLimits {
@@ -82,9 +82,8 @@ fn link_case() -> Case {
             node(FROM),
         ],
         edges: vec![edge([0x66; 32], SOURCE, TARGET, EDGE_TYPE)],
-        edge_types: vec![EDGE_TYPE],
+        grants: Grants::Explicit { edge_types: vec![EDGE_TYPE], typed_reads: vec![(SOURCE, NODE_TYPE)] },
         max_edge_scans: 8,
-        typed_reads: vec![(SOURCE, NODE_TYPE)],
         input,
     }
 }
@@ -147,8 +146,8 @@ fn the_admitted_basis_read_witness_reads_the_rows_canonical_head() {
     let package = PackageUnderTest {
         bytes: package_bytes,
         pin: pin(WITNESS_PIN),
-        operation: "jedit.text.basis_read@1.basisRead",
-        authority_label: b"jedit.text.authority/v2",
+        operation: "jedit.text.basis_read@1.basisRead".into(),
+        authority: hash(b"echo:operation-profile:v1\0", b"jedit.text.authority/v2"),
         budget: (REFERENCE_STEPS, READ_WRITE_CEILING, READ_WRITE_CEILING),
         delegated: (FRAME_STEPS, READ_WRITE_CEILING, READ_WRITE_CEILING),
         limits: EvaluationLimits {
@@ -164,9 +163,8 @@ fn the_admitted_basis_read_witness_reads_the_rows_canonical_head() {
         root: buffer,
         nodes: loaded.nodes,
         edges: loaded.edges,
-        edge_types: vec![canonical_type],
+        grants: Grants::Explicit { edge_types: vec![canonical_type], typed_reads: vec![(buffer, buffer_type)] },
         max_edge_scans: 64,
-        typed_reads: vec![(buffer, buffer_type)],
         input,
     };
     let observation = run(&case, &package);

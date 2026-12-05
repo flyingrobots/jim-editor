@@ -21,8 +21,9 @@ const OBSTRUCTED = 'obstructed';
 function casesDocument() {
   const { profile } = JSON.parse(readFileSync(FIXTURES, 'utf8'));
   const edgeTypeNames = Object.fromEntries(Object.entries(profile.edgeTypes).map(([name, { id }]) => [id, name]));
-  const edgeTypeIds = Object.keys(edgeTypeNames).sort();
-  return runtimeCases().map((entry) => ({ ...entry, edgeTypeIds, edgeTypeNames }));
+  // Read grants come from the package's key_declaration (#445); the names
+  // only label the observed read set.
+  return runtimeCases().map((entry) => ({ ...entry, edgeTypeNames }));
 }
 
 // The judge's observation for one runner record. Fields the runner cannot
