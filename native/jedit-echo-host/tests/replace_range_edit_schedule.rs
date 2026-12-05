@@ -197,7 +197,10 @@ fn jims_builder_refuses_a_plan_past_capacity() {
         }
         let schedule = built.expect("an exact-cap plan builds");
         assert_eq!(
-            (schedule.occurrences.len() as u64, schedule.edges.len() as u64),
+            (
+                schedule.occurrences.len() as u64,
+                schedule.edges.len() as u64
+            ),
             (
                 shape["occurrences"].as_u64().unwrap(),
                 shape["edges"].as_u64().unwrap()

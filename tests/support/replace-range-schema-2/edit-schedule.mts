@@ -253,8 +253,9 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
     const { id, guide, expand, path } = queue[p]!;
     if (!expand) continue;
     // `truncate` keeps the pre-#446 builder, which skipped expansions past
-    // the occurrence cap: a negative case uses it to show the operation
+    // the occurrence cap and stopped at the edge cap: a negative case uses it to show the operation
     // still refuses the incomplete schedule a careless host would send.
+    if (options.truncate && edges.length >= MAX_EDGES) break;
     if (options.truncate && occurrences.length >= MAX_OCCURRENCES) continue;
     const children = ([[LEFT_SLOT, ids.left], [RIGHT_SLOT, ids.right]] as const)
       .map(([slot, edgeType]) => [slot, view.child(id, edgeType)] as const)
