@@ -107,3 +107,24 @@ test('a literal invokes no macro, and a macro re-exported through use super reso
   assert.deepEqual(kept('use anyhow::bail;', 'use super::bail;\npub fn f() -> anyhow::Result<()> { bail!("no") }\n'), []);
   assert.deepEqual(kept('', 'use super::bail;\npub fn f() -> anyhow::Result<()> { bail!("no") }\n'), ['crates/x/src/x.rs']);
 });
+
+// #480 Baker Street round 3: the expanding proc-macro crate's version is
+// checked too; a helper name imported from another crate is no helper; a
+// glob import from another crate can shadow a standard macro.
+test('expander versions, imported helper names and glob-shadowed std macros keep the file scanned', () => {
+  const lock = (derive) => 'version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.228"\ndependencies = [\n "serde_derive",\n]\n\n'
+    + `[[package]]\nname = "serde_derive"\nversion = "${derive}"\n\n`
+    + '[[package]]\nname = "x"\nversion = "0.1.0"\ndependencies = [\n "serde",\n]\n';
+  const kept = (lib, derive = '1.0.228') => {
+    const { echo, revision } = fixture({
+      'Cargo.lock': lock(derive), 'crates/x/Cargo.toml': '[package]\nname = "x"\n', 'crates/x/src/x.rs': 'pub fn rope() {}\n',
+      'crates/x/src/lib.rs': `${GENERIC}${lib}\n#[cfg(test)]\nmod x;\n`,
+    });
+    return scanEchoRevision(echo, revision).hits.map((hit) => hit.file);
+  };
+  const derived = '#[derive(serde::Serialize)]\n#[serde(transparent)]\npub struct S(u8);';
+  assert.deepEqual(kept(derived), []);
+  assert.deepEqual(kept(derived, '1.0.229'), ['crates/x/src/x.rs']);
+  assert.deepEqual(kept(`use evil::serde;\n${derived}`), ['crates/x/src/x.rs']);
+  assert.deepEqual(kept('use evil::*;\npub fn f() { println!("x"); }'), ['crates/x/src/x.rs']);
+});
