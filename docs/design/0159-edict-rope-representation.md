@@ -520,8 +520,9 @@ Compatibility (corrected after codex re-review, #484): first-reference row
 order is a new acceptance constraint under schedule version 1, not something
 version 1 already required. A schedule that version 1 accepted before #473
 with the same rows in another order is now refused, and its producer must
-canonicalize it (rename rows into first-reference order and remap the edge
-references) before resubmitting. The version stays 1 because both shipped
+canonicalize it (rename rows into first-reference order and remap every row
+reference, both each edge row's `node` and each occurrence's `node`) before
+resubmitting. The version stays 1 because both shipped
 builders already emit that order; a third-party producer that relied on
 another order must change.
 
