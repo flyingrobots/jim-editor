@@ -258,8 +258,10 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
     if (options.truncate && edges.length >= MAX_EDGES) break;
     if (options.truncate && occurrences.length >= MAX_OCCURRENCES) continue;
     const children = ([[LEFT_SLOT, ids.left], [RIGHT_SLOT, ids.right]] as const)
-      .map(([slot, edgeType]) => [slot, view.child(id, edgeType)] as const)
-      .filter((pair): pair is readonly [bigint, string] => pair[1] !== undefined);
+      .flatMap(([slot, edgeType]) => {
+        const child = view.child(id, edgeType);
+        return child === undefined ? [] : [[slot, child] as const];
+      });
     // Capacity is checked before the expansion is admitted (#446).
     admitExpansion(occurrences.length, edges.length, children.length);
     const k = occurrences.length;
