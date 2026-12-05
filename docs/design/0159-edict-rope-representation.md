@@ -377,7 +377,7 @@ bytes (`equal-content-new-leaves`, `constructor-8193-bytes`,
 retained 40 rows are unchanged.
 
 **Input-decode boundary (#462 ruling, 2026-12-04, without counsel; codex
-re-review queued).** The executable operation carries the replacement limit in
+re-reviewed on #462, amended by #482).** The executable operation carries the replacement limit in
 its input type: `type Replacement = Bytes<max=4201>` in
 `rope/src/Build.edict`. Echo decodes the invocation input before any program
 code runs, so a replacement above 4,201 bytes is refused there as
@@ -400,7 +400,9 @@ tell it apart from an authored `ResourceLimitExceeded`. The fixture bytes do
 not change. The Tick row runner accepts the decode refusal in place of the
 model outcome for exactly those rows: a `ResourceLimitExceeded`/`envelope` row
 whose replacement exceeds the type's bound, with the store, state root and WAL
-recovery checked unchanged. Consequence: an over-envelope replacement is refused at decode ahead
+recovery checked unchanged.
+
+Consequence: an over-envelope replacement is refused at decode ahead
 of every check before `envelope` (Buffer presence and decode, basis, range
 order, replacement validity), so a stale basis or non-UTF-8 bytes are not
 reported; the precedence order below applies to inputs that decode.
