@@ -738,3 +738,57 @@ fn a_changed_node_type_is_a_problem() {
         "{problems:#?}"
     );
 }
+
+/// The refusal a reversed-range edit gets through `tick_once` when its valid
+/// ASCII replacement is `len` bytes, and the problems with its consequence:
+/// the store must be the basis, the state root must not move, and a fresh
+/// host on the WAL must agree on the receipt and state.
+fn reversed_range_with_replacement(len: usize) -> (String, Vec<String>) {
+    let case = case("reversed-range");
+    let dir = tempfile::tempdir().unwrap();
+    let basis = snapshot(&case.store());
+    let mut edit = case.edit();
+    assert!(edit.start > edit.end, "the row's range is reversed");
+    edit.replacement = vec![b'a'; len];
+    let run = run(&case, dir.path(), &edit);
+    let after = snapshot(&run.proof.store());
+    let detail = match &run.outcome {
+        Some(EchoOperationActionOutcomeV1::Effect(result)) => match result.arm() {
+            warp_core::EchoOperationEffectArmV1::EvaluationRefused(refusal)
+                if refusal.stage()
+                    == warp_core::EchoOperationEffectEvaluationStageV1::Evaluation =>
+            {
+                refusal.detail().to_owned()
+            }
+            arm => panic!("receipt is not an evaluation refusal: {arm:?}"),
+        },
+        other => panic!("no effect receipt: {other:?}"),
+    };
+    let mut gaps = Vec::new();
+    if after != basis {
+        gaps.push("the store is not the basis".to_owned());
+    }
+    if run.proof.basis().0 != run.basis_before.0 {
+        gaps.push("the state root moved".to_owned());
+    }
+    gaps.extend(restart(&case, dir.path(), run, &after));
+    (detail, gaps)
+}
+
+/// jedit#483 (codex amendment on jedit#462): the decode boundary sits
+/// exactly at the input type's bound, through Echo's Tick and on a canonical
+/// basis. At 4,201 bytes the replacement decodes and the program refuses the
+/// reversed range; at 4,202 it never decodes. Neither moves the state.
+#[test]
+fn a_reversed_range_refuses_by_range_at_the_cap_and_at_decode_past_it() {
+    let (at_cap, gaps) = reversed_range_with_replacement(MAX_REPLACEMENT_BYTES);
+    assert_eq!(
+        typed_outcome(&at_cap).as_deref(),
+        Some("RangeOrderInvalid"),
+        "{at_cap}"
+    );
+    assert!(gaps.is_empty(), "{gaps:#?}");
+    let (past_cap, gaps) = reversed_range_with_replacement(MAX_REPLACEMENT_BYTES + 1);
+    assert_eq!(past_cap, INPUT_DECODE_REFUSAL);
+    assert!(gaps.is_empty(), "{gaps:#?}");
+}
