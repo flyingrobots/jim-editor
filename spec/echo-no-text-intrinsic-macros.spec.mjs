@@ -139,23 +139,26 @@ test('expander versions, imported helper names and glob-shadowed std macros keep
 
 // #489 Codex review: each form below can load the gated `x.rs` in production,
 // so the scan keeps it.
-const reviewKept = (lib) => {
+const reviewKept = (lib, manifest = '') => {
   const { echo, revision } = fixture({
     'crates/h/Cargo.toml': '[package]\nname = "h"\n', 'crates/h/src/lib.rs': 'macro_rules! decl { () => {} }\n',
-    'crates/x/Cargo.toml': '[package]\nname = "x"\n', 'crates/x/src/x.rs': 'pub fn rope() {}\n',
+    'crates/x/Cargo.toml': `[package]\nname = "x"\n${manifest}`, 'crates/x/src/x.rs': 'pub fn rope() {}\n',
     'crates/x/src/lib.rs': `${GENERIC}${lib}\n#[cfg(test)]\nmod x;\n`,
   });
   return scanEchoRevision(echo, revision).hits.map((hit) => hit.file);
 };
 
 test('an imported derive with a built-in name keeps the file scanned', () => {
-  assert.deepEqual(reviewKept('use ext::Debug;\n#[derive(Debug)]\nstruct S;'), ['crates/x/src/x.rs']);
+  const dep = '[dependencies.ext]\nversion = "1"\n';
+  assert.deepEqual(reviewKept('use ext::Debug;\n#[derive(Debug)]\nstruct S;', dep), ['crates/x/src/x.rs']);
   assert.deepEqual(reviewKept('use ext::*;\n#[derive(Debug)]\nstruct S;'), ['crates/x/src/x.rs']);
   assert.deepEqual(reviewKept('#[derive(Debug)]\nstruct S;'), []);
   // A workspace import is trusted only while no `pub use` re-exports the name from another crate.
   assert.deepEqual(reviewKept('mod a;\nuse crate::a::Hash;\n#[derive(Hash)]\nstruct S;'), []);
-  assert.deepEqual(reviewKept('mod a;\npub use ext::Hash;\nuse crate::a::Hash;\n#[derive(Hash)]\nstruct S;'), ['crates/x/src/x.rs']);
-  assert.deepEqual(reviewKept('pub use ext::*;\nuse crate::a::Hash;\n#[derive(Hash)]\nstruct S;'), ['crates/x/src/x.rs']);
+  assert.deepEqual(reviewKept('mod a;\npub use ext::Hash;\nuse crate::a::Hash;\n#[derive(Hash)]\nstruct S;', dep), ['crates/x/src/x.rs']);
+  assert.deepEqual(reviewKept('pub use ext::*;\nuse crate::a::Hash;\n#[derive(Hash)]\nstruct S;', dep), ['crates/x/src/x.rs']);
+  // A relative `pub use` names a child module, not another crate.
+  assert.deepEqual(reviewKept('mod a;\npub use a::Hash;\nuse crate::a::Hash;\n#[derive(Hash)]\nstruct S;', dep), []);
 });
 
 test('an external glob import is checked before a same-name Echo macro is trusted', () => {

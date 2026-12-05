@@ -64,3 +64,24 @@ export function catalogueResolver(catalogue, lock) {
       && (entry.derives ?? []).some((owner) => new RegExp(`\\bderive\\s*\\([^)]*\\b${owner}\\b`).test(text));
   });
 }
+
+/**
+ * The path roots that name another crate: every package in Echo's `lock`
+ * and every dependency key (a rename) in the `manifests` texts, with `-` as
+ * `_`, minus the `workspace` packages. Any other root is a module (#489).
+ */
+export function crateNames(lock, manifests, workspace) {
+  const names = new Set([...lock.matchAll(/^name = "([^"]+)"/gm)].map((match) => match[1]));
+  for (const manifest of manifests) {
+    let dependencies = false;
+    for (const line of (manifest ?? '').split('\n')) {
+      const table = /^\s*\[[^\]]*dependencies\.([A-Za-z0-9_-]+)\]/.exec(line);
+      if (table !== null) names.add(table[1]);
+      const header = /^\s*\[([^\]]+)\]/.exec(line);
+      if (header !== null) { dependencies = /dependencies$/.test(header[1].trim()); continue; }
+      const key = /^\s*([A-Za-z0-9_-]+)\s*=/.exec(line);
+      if (dependencies && key !== null) names.add(key[1]);
+    }
+  }
+  return new Set([...names].map((name) => name.replace(/-/g, '_')).filter((name) => !workspace.has(name)));
+}

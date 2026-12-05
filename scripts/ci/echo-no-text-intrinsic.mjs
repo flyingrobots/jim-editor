@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { MACRO_CATALOGUE, catalogueResolver } from './echo-macro-catalogue.mjs';
+import { MACRO_CATALOGUE, catalogueResolver, crateNames } from './echo-macro-catalogue.mjs';
 import { externalReexports, macroDefinitions, mayDeclareModules, moduleMacroResolver } from './echo-macro-resolver.mjs';
 
 export { catalogueResolver, macroDefinitions, mayDeclareModules, moduleMacroResolver };
@@ -432,9 +432,10 @@ export function scanEchoRevision(echoRepository, revision) {
     }
     return scope;
   };
-  const isLocal = (root) => ['crate', 'self', 'super', '$crate'].includes(root) || workspace.has(root);
-  const reexports = new Set(rust.filter(byPath).flatMap((file) => [...externalReexports(text(file), isLocal)]));
-  const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? ''), workspace, reexports);
+  const external = crateNames(read('Cargo.lock') ?? '', manifests.map(read), workspace);
+  const reexports = new Set(rust.filter(byPath).flatMap((file) => [...externalReexports(text(file), (root) => external.has(root))]));
+  const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? ''), workspace,
+    { reexports, externalRoot: (root) => external.has(root) });
   let named = new Set();
   let opaque = new Set();
   let macroOpaque = new Set();

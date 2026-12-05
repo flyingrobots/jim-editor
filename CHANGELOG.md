@@ -18,8 +18,11 @@
   `scripts/ci/echo-macro-catalogue.json` (anyhow, serde_json, proptest,
   wit-bindgen, thiserror, serde, clap, bytemuck, wasm-bindgen, quote)
   checked against the exact version the invoking package locks. Attribute
-  and derive macros count. Echo `d1701c13` still reports 0 text names (413
-  files scanned).
+  and derive macros count. A built-in derive name imported or glob-imported
+  from another crate, an external glob beside a same-name Echo macro, a call
+  whose arguments carry `mod`, macro-definition text inside a string, and
+  Unicode macro names all keep the crate scanned (#489 review). Echo
+  `d1701c13` still reports 0 text names (413 files scanned).
 
 - The `echo / no text intrinsic` scan now proves a Rust file test-only when
   only a `#[path]` attribute declares it and no production text names it

@@ -152,9 +152,11 @@ function globRoots(text) {
  * - any other macro can, unless `catalogued(call, text, package)`.
  * Definitions are keyed by name, so same-name Echo macros are judged together.
  * `reexports` holds the names (or '*' for a glob) any `pub use` in the tree
- * takes from another crate.
+ * takes from another crate; `externalRoot(root)` is true for a root naming another
+ * crate (by default, any root but `crate`, `self`, `super` and the workspace).
  */
-export function moduleMacroResolver(definitions, catalogued = () => false, workspace = new Set(), reexports = new Set()) {
+export function moduleMacroResolver(definitions, catalogued = () => false, workspace = new Set(),
+  { reexports = new Set(), externalRoot = (root) => !LOCAL_ROOTS.includes(root) && !workspace.has(root) } = {}) {
   const memo = new Map();
   const local = (root) => LOCAL_ROOTS.includes(root) || workspace.has(root);
   // A body's paths resolve where it expands, so the invoking package's
@@ -179,11 +181,11 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
       && !catalogued({ root, name: callee.name, kind: 'glob' }, text, user));
     // A built-in derive name counts only when no `use` or glob can rebind it
     // to another derive (#489): each `use` naming it must come from the
-    // standard library, or from this workspace when no `pub use` in the tree
+    // standard library, or from this crate or workspace when no `pub use` in the tree
     // re-exports that name (or a glob) from another crate.
     const rebinds = (item) => {
       const root = /^use\s*(?:::)?\s*([A-Za-z_][A-Za-z0-9_]*)\s*::/.exec(item)?.[1];
-      return root === undefined || !(STD_ROOTS.includes(root) || (local(root) && !reexports.has(callee.name) && !reexports.has('*')));
+      return root === undefined || (!STD_ROOTS.includes(root) && (externalRoot(root) || reexports.has(callee.name) || reexports.has('*')));
     };
     if (callee.kind === 'derive' && BUILTIN_DERIVES.has(callee.name) && (STD_ROOTS.includes(callee.root)
       || (callee.root === '' && !shadowing() && ![...text.matchAll(/\buse\b[^;]*;/g)]
@@ -202,13 +204,17 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
   return (callee, text, user) => judge(callee, text, user, MACRO_DEPTH);
 }
 
-/** The names (or '*') `pub use` items in `text` re-export from outside `local` roots (#489). */
-export function externalReexports(text, local) {
+/**
+ * The names (or '*') `pub use` items in `text` re-export from a root
+ * `external` accepts (another crate), or from a grouped `use {..}` (#489).
+ * A relative path names a child module, whose own re-exports are read too.
+ */
+export function externalReexports(text, external) {
   const names = new Set();
   for (const [item] of stripLiterals(text).matchAll(/\bpub\s*(?:\([^)]*\)\s*)?use\b[^;]*;/g)) {
     const body = item.replace(/^pub\s*(?:\([^)]*\)\s*)?use\s*(?:::)?\s*/, '');
     const root = /^([A-Za-z_][A-Za-z0-9_]*)\s*::/.exec(body)?.[1];
-    if (root !== undefined && (STD_ROOTS.includes(root) || local(root))) continue;
+    if (root !== undefined && !external(root)) continue;
     if (body.includes('*')) names.add('*');
     for (const [name] of body.matchAll(/[\p{XID_Start}_]\p{XID_Continue}*/gu)) names.add(name);
   }
