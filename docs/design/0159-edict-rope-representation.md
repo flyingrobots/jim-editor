@@ -377,19 +377,32 @@ bytes (`equal-content-new-leaves`, `constructor-8193-bytes`,
 retained 40 rows are unchanged.
 
 **Input-decode boundary (#462 ruling, 2026-12-04, without counsel; codex
-re-review queued).** The executable operation carries the replacement limit in
+re-reviewed on #462, amended by #482).** The executable operation carries the replacement limit in
 its input type: `type Replacement = Bytes<max=4201>` in
 `rope/src/Build.edict`. Echo decodes the invocation input before any program
 code runs, so a replacement above 4,201 bytes is refused there as
 `BoundedRead(Evaluation(InvalidInput))`, with nothing read past the input and
 nothing written. That refusal is the envelope's executable boundary, earlier
-than the authored check order, like Echo admission; it is not a separate
-failure class. The fixtures keep the specified outcome
-(`ResourceLimitExceeded` at `envelope`), which is what the specification model
-and any program that decodes larger inputs must report. The Tick row runner
-accepts the decode refusal in its place for exactly those rows: a
-`ResourceLimitExceeded`/`envelope` row whose replacement exceeds the type's
-bound. Consequence: an over-envelope replacement is refused at decode ahead
+than the authored check order, like Echo admission.
+
+The oversize refusal therefore has two layers (corrected after codex
+re-review, #482):
+
+- **Model layer.** The published fixtures keep the specified outcome,
+  `ResourceLimitExceeded` at `envelope`. The specification model, and any
+  program that decodes larger inputs, must report it.
+- **Executable layer.** The pinned executable returns
+  `BoundedRead(Evaluation(InvalidInput))` from input decode, with no authored
+  payload: no `jedit.text@2` obstruction code and no deciding check.
+
+Callers of the pinned executable observe the executable layer, and they can
+tell it apart from an authored `ResourceLimitExceeded`. The fixture bytes do
+not change. The Tick row runner accepts the decode refusal in place of the
+model outcome for exactly those rows: a `ResourceLimitExceeded`/`envelope` row
+whose replacement exceeds the type's bound, with the store, state root and WAL
+recovery checked unchanged.
+
+Consequence: an over-envelope replacement is refused at decode ahead
 of every check before `envelope` (Buffer presence and decode, basis, range
 order, replacement validity), so a stale basis or non-UTF-8 bytes are not
 reported; the precedence order below applies to inputs that decode.
@@ -491,19 +504,37 @@ edge row, in arena order. A schedule with a row no edge row names, or with
 rows named out of that order, is refused as `ClosureInsufficient` at
 `closure-validation`.
 
-Decision (#473, ruled without counsel; codex re-review queued): enforce this
+Decision (#473, ruled without counsel; codex re-reviewed on #473, amended by
+#484): enforce this
 canonical order rather than validate every listed row independently. The
-version-1 contract already said every named row is validated, but the
+version-1 contract already said every named row is validated (it said
+nothing about row order), but the
 verification fold reached only rows edges name, so an unreferenced row
 escaped. Canonical order closes that with one comparison per edge row and a
 count check; a second fold over all rows would add a content-address pass per
 row. Both builders (`native/jedit-echo-host/src/rope/edit_schedule.rs`,
 `tests/support/replace-range-schema-2/edit-schedule.mts`) already emit this
-order, so no schedule they produce changes. A producer that emits a valid row
-set in another order is now refused; the schedule version stays 1 because the
-tightening only enforces what version 1 promised and no shipped producer
-depends on another order. The effect bound U rose by 1,210,291,657 units to
-51,739,957,024.
+order, so no schedule they produce changes.
+
+Compatibility (corrected after codex re-review, #484): first-reference row
+order is a new acceptance constraint under schedule version 1, not something
+version 1 already required. A schedule that version 1 accepted before #473
+with the same rows in another order is now refused, and its producer must
+canonicalize it (rename rows into first-reference order and remap every row
+reference, both each edge row's `node` and each occurrence's `node`) before
+resubmitting. The version stays 1 because both shipped
+builders already emit that order; a third-party producer that relied on
+another order must change.
+
+Measurement (#473, attribution corrected in #484): the static bound rose from
+62,392,239 to 62,456,867 steps and from 139,943,636 to 140,247,641 bytes, and
+U rose by 1,210,291,657 units to 51,739,957,024. These increases belong to the
+combined #473 patch, row-order enforcement together with the 4,096-byte
+`bufferKey` limit. The byte-identical rebuild of the #460 sources at the same
+Echo and Ambyte pins rules out the dependency pins as the cause, but it cannot
+split the increase between the two fixes. The receipt charges recorded with it
+are specific to their fixtures, and the static byte bound is not a peak RSS
+measurement.
 
 ## File-Crossing Contract
 

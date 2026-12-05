@@ -82,3 +82,34 @@ test('the committed deep-rope vectors match the reference builder (#440)', async
   const { DEEP_VECTORS, deepVectors, renderDeep } = await import('./edit-schedule-deep-vectors.mjs');
   assert.equal(readFileSync(DEEP_VECTORS, 'utf8'), renderDeep(await deepVectors()));
 });
+
+// Capacity (#446): a plan that needs more than 128 occurrences or 256 edges
+// is refused with a typed error, never sent truncated.
+test('the committed capacity vectors match the reference builder (#446)', async () => {
+  const { CAP_VECTORS, capVectors, renderCap } = await import('./edit-schedule-cap-vectors.mjs');
+  const shapes = await capVectors();
+  assert.deepEqual(shapes.map((s) => [s.shape, s.occurrences ?? s.error.kind, s.edges ?? s.error.count]), [
+    ['comb-128', 128, 255], ['comb-129', 'TooManyOccurrences', 129],
+    ['twin-comb-128', 128, 255], ['twin-comb-130', 'TooManyOccurrences', 129]]);
+  assert.equal(readFileSync(CAP_VECTORS, 'utf8'), renderCap(shapes));
+});
+
+test('the retired selector over repeated subtrees is refused past the occurrence cap (#446)', async () => {
+  // Uniform text: 2^8 leaves are one leaf row and eight branch rows, but the
+  // retired range selector opens all 255 branch occurrences.
+  const { editSchedule, ScheduleError } = await import('../../../tests/support/replace-range-schema-2/edit-schedule.mts');
+  const rope = await largeRope(2 ** 8);
+  const invocation = { basisHeadId: rope.head, startByte: '0', endByte: String(rope.size),
+    replacementHex: '62'.repeat(rope.size) };
+  assert.throws(() => editSchedule(rope.graph, rope.ids, invocation, { expandRange: true }),
+    (error) => error instanceof ScheduleError && error.kind === 'TooManyOccurrences' && error.count === 129);
+});
+
+test('admission checks both capacities before an expansion (#446)', async () => {
+  const { admitExpansion, ScheduleError } = await import('../../../tests/support/replace-range-schema-2/edit-schedule.mts');
+  const refused = (kind, count) => (error) => error instanceof ScheduleError && error.kind === kind && error.count === count;
+  admitExpansion(127, 254, 2);
+  assert.throws(() => admitExpansion(128, 0, 0), refused('TooManyOccurrences', 129));
+  assert.throws(() => admitExpansion(10, 255, 2), refused('TooManyEdges', 257));
+  admitExpansion(10, 255, 1);
+});

@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { editSchedule, encodeInput } from '../../../tests/support/replace-range-schema-2/edit-schedule.mts';
+import { editSchedule, encodeInput, ScheduleError } from '../../../tests/support/replace-range-schema-2/edit-schedule.mts';
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'contracts', 'jedit',
   'acceptance', 'replace-range-schema-2', 'replace-range-schema-2.fixtures.json');
@@ -43,13 +43,27 @@ function scheduleIds(profile) {
 // The input carries Jim's checked edit schedule (#432); `inputHex` is its
 // exact canonical encoding, which the runners send unchanged.
 // `mutate` rewrites the schedule for a negative case; it never touches the graph.
+//
+// When Jim's builder refuses the plan (#446: it needs more occurrences or
+// edges than a schedule admits), the case records that `builderError` and
+// still carries the truncated schedule a careless host would send, so the
+// operation's own refusal of it stays tested.
 export function runtimeCase(profile, row, retained, mutate = (schedule) => schedule, options = {}) {
   const basis = graph(profile, row.basis);
-  const schedule = mutate(editSchedule(basis, scheduleIds(profile), row.invocation, options));
+  let builderError;
+  let built;
+  try {
+    built = editSchedule(basis, scheduleIds(profile), row.invocation, options);
+  } catch (error) {
+    if (!(error instanceof ScheduleError)) throw error;
+    builderError = error.kind;
+    built = editSchedule(basis, scheduleIds(profile), row.invocation, { ...options, truncate: true });
+  }
+  const schedule = mutate(built);
   return {
     id: row.id, retained, graph: basis,
     input: { warpId: basis.warpId, ...row.invocation, inputHex: encodeInput(basis.warpId, row.invocation, schedule) },
-    row,
+    row, ...(builderError === undefined ? {} : { builderError }),
   };
 }
 
