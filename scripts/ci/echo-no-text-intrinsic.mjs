@@ -255,6 +255,34 @@ export function exactPathAttributeTargets(namer, text) {
   return targets;
 }
 
+// Standard macros whose expansion cannot declare a module (#480).
+const NON_DECLARING_MACROS = new Set(['assert', 'assert_eq', 'assert_ne', 'debug_assert', 'debug_assert_eq',
+  'debug_assert_ne', 'cfg', 'column', 'compile_error', 'concat', 'dbg', 'env', 'eprint', 'eprintln', 'file',
+  'format', 'format_args', 'include_bytes', 'include_str', 'line', 'matches', 'module_path', 'option_env', 'panic',
+  'print', 'println', 'stringify', 'todo', 'unimplemented', 'unreachable', 'vec', 'write', 'writeln']);
+// Keywords before a unary `!` (`return !(x)`) are not macro names.
+const KEYWORDS = new Set(['as', 'break', 'else', 'if', 'in', 'let', 'match', 'move', 'mut', 'return', 'while', 'yield']);
+const MACRO_CALL = /((?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*)(?:r#)?([A-Za-z_][A-Za-z0-9_]*)\s*!\s*[([{]/g;
+
+/**
+ * True when production text `text` invokes a macro the scan cannot rule out
+ * declaring a module: anything but a standard macro named bare or through
+ * `std`, `core` or `alloc`. A macro from another crate (`y::decl!(x);`
+ * expanding to `pub mod x;`) leaves no `mod` text to read (#480).
+ */
+export function mayDeclareModules(text) {
+  for (const match of text.matchAll(MACRO_CALL)) {
+    const before = text[match.index - 1];
+    if (before !== undefined && /[A-Za-z0-9_]/.test(before)) continue;
+    const [, qualifier, name] = match;
+    if (qualifier === '' && KEYWORDS.has(name)) continue;
+    const root = qualifier.split('::')[0].trim();
+    if (NON_DECLARING_MACROS.has(name) && ['', 'std', 'core', 'alloc'].includes(root)) continue;
+    return true;
+  }
+  return false;
+}
+
 /** The `.rs` files a Cargo manifest builds as a library, binary or build script (not tests, benches or examples). */
 export function manifestTargets(manifest, text) {
   const targets = [];
@@ -284,6 +312,8 @@ export function manifestTargets(manifest, text) {
  * declares it: true only when a `path` attribute outside comments names the
  * file and no production text in its crate mentions `mod <name>` (#477).
  * Production `path` text naming the file pins it.
+ * A parent whose production text `mayDeclareModules` and that is not itself
+ * test-only also keeps the file scanned, for both proofs (#480).
  * Anything else is not proven, so the file is scanned.
  */
 export function testOnlyModule(file, read, pinned = () => false, memo = new Map(), rootsIn = () => [],
@@ -309,8 +339,11 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
   let declared = false;
   for (const candidate of parents) {
     const source = read(candidate);
-    if (source === null || !mention.test(source)) continue;
+    if (source === null) continue;
     const production = productionText(source);
+    // A production macro in a parent could expand to `mod <name>;` (#480).
+    if (mayDeclareModules(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn, pathDeclared)) return false;
+    if (!mention.test(source)) continue;
     if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
     if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn, pathDeclared)) return false;
     if (declaration.test(source)) declared = true;

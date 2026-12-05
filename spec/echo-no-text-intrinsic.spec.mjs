@@ -480,12 +480,12 @@ test('a macro invocation that could declare the module keeps a gated file scanne
   }
 });
 
-test('standard macros that cannot declare a module keep both proofs', () => {
+// Standard macros, and a foreign macro outside the file's parent modules, leave both proofs intact.
+test('a macro that cannot load the gated file keeps both proofs', () => {
   const { echo, revision } = fixture({
-    'crates/x/Cargo.toml': '',
-    'crates/x/src/lib.rs': 'pub fn f() { assert_eq!(1, 1); println!("{}", vec![1].len()); }\n'
+    'crates/x/Cargo.toml': '', 'crates/x/src/other.rs': 'y::decl!(z);\n', 'crates/x/src/x.rs': 'pub fn rope() {}\n',
+    'crates/x/src/lib.rs': 'pub fn f() { assert_eq!(1, 1); println!("{}", vec![1].len()); }\nmod other;\n'
       + '#[cfg(test)]\nmod x;\n#[cfg(test)]\n#[path = "y.rs"]\nmod t;\n',
-    'crates/x/src/x.rs': 'pub fn rope() {}\n',
     'crates/x/src/y.rs': 'pub fn rope() {}\n',
   });
   assert.deepEqual(scanEchoRevision(echo, revision).hits, []);

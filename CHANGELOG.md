@@ -10,6 +10,12 @@
   redirect. Format identifiers such as `jedit.text@2` and package names do not
   change.
 
+- The `echo / no text intrinsic` scan no longer skips a gated test module
+  (`#[cfg(test)] mod x;` or a gated `#[path]`) when a production macro in a
+  parent module, such as `y::decl!(x);` from another crate, could declare it
+  (#480). Only standard macros that cannot declare a module are ruled out.
+  Echo `d1701c13` still reports 0 text names (410 files scanned, was 409).
+
 - The `echo / no text intrinsic` scan now proves a Rust file test-only when
   only a `#[path]` attribute declares it and no production text names it
   (#477). Echo `d1701c13` loads `shared_bound_tests.rs` with
