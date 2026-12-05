@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `scripts/deps/echo-edict-relock.mjs` refuses an Echo revision whose provider
+  components are not promoted (#472, echo#1336). Before it moves any pin, it
+  runs Echo's `scripts/component-promotion-status.sh` on that revision
+  (echo#1338). It refuses `pending`, a status error, and an Echo that has no
+  such script. Echo `8668820c` (pending) is refused; its promotion merge
+  `41112565` is accepted.
+
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
   `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
   compiler checkout in CI, the README and the roadmap planning guide name the
