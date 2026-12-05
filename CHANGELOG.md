@@ -4,8 +4,10 @@
 
 - Maintained docs name the current repositories (`flyingrobots/jim-editor`,
   `ambyte-lang/ambyte`, `flyingrobots/jim-warpspace`) and call the language and
-  compiler Ambyte (#481). Format identifiers, contracts, dated design records,
-  probe records, receipts and earlier changelog entries keep their old names.
+  compiler Ambyte (#481), including the compiler commits that maintained
+  READMEs cite for probes and measurements. Format identifiers, contracts,
+  dated design records, receipts, literal paths and earlier changelog entries
+  keep their old names.
 
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS

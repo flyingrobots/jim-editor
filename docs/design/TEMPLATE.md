@@ -59,7 +59,7 @@ test results at specific, fully qualified git commit SHAs.
 Citation format:
 
 ```md
-[<repo-relative-path>#<line-number>:<fully-qualified-commit-sha>](https://github.com/flyingrobots/jedit/blob/<fully-qualified-commit-sha>/<repo-relative-path>#L<line-number>)
+[<repo-relative-path>#<line-number>:<fully-qualified-commit-sha>](https://github.com/flyingrobots/jim-editor/blob/<fully-qualified-commit-sha>/<repo-relative-path>#L<line-number>)
 ```
 
 Use the merge target SHA for pre-change truth. Use the PR or landed SHA in the
