@@ -46,6 +46,21 @@
   redirect. Format identifiers such as `jedit.text@2` and package names do not
   change.
 
+- The `echo / no text intrinsic` scan no longer skips a gated test module
+  (`#[cfg(test)] mod x;` or a gated `#[path]`) in a crate whose production
+  text invokes a macro that could declare it, such as `y::decl!(x);` from
+  another crate (#480). A macro is ruled out only as a standard macro, by its
+  in-tree `macro_rules!` body, or by an entry in
+  `scripts/ci/echo-macro-catalogue.json` (anyhow, serde_json, proptest,
+  wit-bindgen, thiserror, serde, clap, bytemuck, wasm-bindgen, quote)
+  checked against the exact version the invoking package locks. Attribute
+  and derive macros count. A built-in derive name imported or glob-imported
+  from another crate, an external glob beside a same-name Echo macro, a call
+  whose arguments carry `mod`, macro-definition text inside a string, and
+  Unicode macro names all keep the crate scanned (#489 review), as does a
+  local path (named or glob) to a name some `pub use` takes from another crate. Echo
+  `d1701c13` still reports 0 text names (413 files scanned).
+
 - The `echo / no text intrinsic` scan now proves a Rust file test-only when
   only a `#[path]` attribute declares it and no production text names it
   (#477). Echo `d1701c13` loads `shared_bound_tests.rs` with
