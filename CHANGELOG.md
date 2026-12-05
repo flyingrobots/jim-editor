@@ -21,7 +21,8 @@
   and derive macros count. A built-in derive name imported or glob-imported
   from another crate, an external glob beside a same-name Echo macro, a call
   whose arguments carry `mod`, macro-definition text inside a string, and
-  Unicode macro names all keep the crate scanned (#489 review). Echo
+  Unicode macro names all keep the crate scanned (#489 review), as does a
+  local path (named or glob) to a name some `pub use` takes from another crate. Echo
   `d1701c13` still reports 0 text names (413 files scanned).
 
 - The `echo / no text intrinsic` scan now proves a Rust file test-only when

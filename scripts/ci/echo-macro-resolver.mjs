@@ -34,6 +34,8 @@ const CLOSE = { '(': ')', '[': ']', '{': '}' };
 // Text a macro body can emit that declares or loads a module.
 const LOADS_MODULE = /\bmod\b|#\s*!?\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\b|\binclude\s*!/;
 const MACRO_DEPTH = 8;
+// `name` as a whole Rust identifier; `\b` is ASCII-only (#489).
+const named = (name) => new RegExp(`(?<!\\p{XID_Continue})${name}(?!\\p{XID_Continue})`, 'u');
 
 // The index just past the bracket group that opens at `open`.
 function groupEnd(text, open) {
@@ -183,19 +185,24 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
     // to another derive (#489): each `use` naming it must come from the
     // standard library, or from this crate or workspace when no `pub use` in the tree
     // re-exports that name (or a glob) from another crate.
+    // A name some `pub use` takes from another crate can arrive through any
+    // local path, named or glob (`use self::m::*`), so such a path proves nothing (#489).
+    const tainted = reexports.has(callee.name) || reexports.has('*');
+    const localGlob = () => globRoots(text).some(local);
     const rebinds = (item) => {
       const root = /^use\s*(?:::)?\s*([A-Za-z_][A-Za-z0-9_]*)\s*::/.exec(item)?.[1];
       return root === undefined || (!STD_ROOTS.includes(root) && (externalRoot(root) || reexports.has(callee.name) || reexports.has('*')));
     };
     if (callee.kind === 'derive' && BUILTIN_DERIVES.has(callee.name) && (STD_ROOTS.includes(callee.root)
-      || (callee.root === '' && !shadowing() && ![...text.matchAll(/\buse\b[^;]*;/g)]
-        .some(([item]) => new RegExp(`\\b${callee.name}\\b`).test(item) && rebinds(item))))) return false;
+      || (callee.root === '' && !shadowing() && !(tainted && localGlob()) && ![...text.matchAll(/\buse\b[^;]*;/g)]
+        .some(([item]) => named(callee.name).test(item) && rebinds(item))))) return false;
     if (callee.kind !== 'bang') return !catalogued(callee, text, user);
     if (STD_ROOTS.includes(callee.root)) return !NON_DECLARING_MACROS.has(callee.name);
-    if (callee.root !== '') return local(callee.root) ? could(callee.name, depth, user) : !catalogued(callee, text, user);
-    const external = new RegExp(`\\buse\\s+(?:::)?([A-Za-z_][A-Za-z0-9_]*)::[^;]*\\b${callee.name}\\b`).exec(text);
+    if (callee.root !== '') return local(callee.root) && !tainted ? could(callee.name, depth, user) : !catalogued(callee, text, user);
+    const external = new RegExp(`\\buse\\s+(?:::)?([A-Za-z_][A-Za-z0-9_]*)::[^;]*${named(callee.name).source}`, 'u').exec(text);
     if (external !== null && STD_ROOTS.includes(external[1])) return !NON_DECLARING_MACROS.has(callee.name);
     if (external !== null && !local(external[1])) return !catalogued(callee, text, user);
+    if (tainted && (external !== null || localGlob())) return !catalogued(callee, text, user);
     if (shadowing()) return !catalogued(callee, text, user);
     if (definitions.has(callee.name)) return could(callee.name, depth, user);
     if (NON_DECLARING_MACROS.has(callee.name)) return false;

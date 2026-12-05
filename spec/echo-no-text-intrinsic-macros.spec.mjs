@@ -179,3 +179,25 @@ test('a macro with a non-ASCII name is recognised', () => {
   assert.deepEqual(reviewKept('pub fn f() { ext::δ!(x); }'), ['crates/x/src/x.rs']);
   assert.deepEqual(reviewKept('pub fn f() { δ!(x); }'), ['crates/x/src/x.rs']);
 });
+
+// #489 Baker Street: a re-exported external name reaches a bare call through
+// a local glob or named path too, and imports of non-ASCII names resolve.
+test('a local path to a re-exported external macro or derive keeps the file scanned', () => {
+  const dep = '[dependencies.ext]\nversion = "1"\n';
+  const kept = (lib, m) => {
+    const { echo, revision } = fixture({
+      'crates/h/Cargo.toml': '[package]\nname = "h"\n', 'crates/h/src/lib.rs': 'macro_rules! decl { () => {} }\nmacro_rules! δ { () => {} }\n',
+      'crates/x/Cargo.toml': `[package]\nname = "x"\n${dep}`, 'crates/x/src/x.rs': 'pub fn rope() {}\n', 'crates/x/src/m.rs': m,
+      'crates/x/src/lib.rs': `${GENERIC}mod m;\n${lib}\n#[cfg(test)]\nmod x;\n`,
+    });
+    return scanEchoRevision(echo, revision).hits.map((hit) => hit.file);
+  };
+  const scanned = ['crates/x/src/x.rs'];
+  assert.deepEqual(kept('use self::m::*;\n#[derive(Debug)]\nstruct S;', 'pub use ext::Debug;\n'), scanned);
+  assert.deepEqual(kept('use self::m::*;\npub fn f() { decl!(x); }', 'pub use ext::decl;\n'), scanned);
+  assert.deepEqual(kept('use crate::m::decl;\npub fn f() { decl!(x); }', 'pub use ext::decl;\n'), scanned);
+  assert.deepEqual(kept('pub fn f() { crate::m::decl!(x); }', 'pub use ext::decl;\n'), scanned);
+  assert.deepEqual(kept('use ext::δ;\npub fn f() { δ!(x); }', ''), scanned);
+  assert.deepEqual(kept('use ext::{δ};\npub fn f() { δ!(x); }', ''), scanned);
+  assert.deepEqual(kept('use self::m::*;\npub fn f() { decl!(); }', 'pub fn g() {}\n'), []);
+});
