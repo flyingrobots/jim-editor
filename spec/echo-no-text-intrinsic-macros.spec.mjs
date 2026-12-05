@@ -129,5 +129,10 @@ test('expander versions, imported helper names and glob-shadowed std macros keep
   assert.deepEqual(kept('use evil::*;\npub fn f() { println!("x"); }'), ['crates/x/src/x.rs']);
   assert.deepEqual(kept('use {std::fmt, evil::*};\npub fn f() { println!("x"); }'), ['crates/x/src/x.rs']);
   assert.deepEqual(kept('#[macro_use]\nextern crate evil;\npub fn f() { println!("x"); }'), ['crates/x/src/x.rs']);
+  for (const form of ['#[macro_use(println)]\nextern crate evil;', '#[macro_use]\n#[allow(unused)]\nextern crate evil;',
+    '#[cfg_attr(all(), macro_use)]\nextern crate evil;', 'use{evil::*};']) {
+    assert.deepEqual(kept(`${form}\npub fn f() { println!("x"); }`), ['crates/x/src/x.rs'], form);
+  }
+  assert.deepEqual(kept('extern crate alloc;\npub fn f() { println!("x"); }'), []);
   assert.deepEqual(kept('use std::{fmt, collections::*};\npub fn f() { println!("x"); }'), []);
 });
