@@ -66,3 +66,29 @@ test('a catalogued external macro keeps the proof only at a catalogued version',
   assert.deepEqual(scanned('1.0.103'), []);
   assert.deepEqual(scanned('1.0.104'), ['crates/x/src/x.rs']);
 });
+
+// #480 Baker Street round 2: an Echo macro's body vouches only for that Echo
+// macro; attribute and derive macros count as macros.
+test('an external or shadowing macro is not vouched for by an Echo definition of the same name', () => {
+  const kept = (lib, extra = {}) => {
+    const { echo, revision } = fixture({
+      'crates/h/Cargo.toml': '[package]\nname = "h"\n', 'crates/h/src/lib.rs': 'macro_rules! decl { () => {} }\n',
+      'crates/x/Cargo.toml': '[package]\nname = "x"\n', 'crates/x/src/x.rs': 'pub fn rope() {}\n',
+      'crates/x/src/lib.rs': `${GENERIC}${lib}\n#[cfg(test)]\nmod x;\n`, ...extra,
+    });
+    return scanEchoRevision(echo, revision).hits.map((hit) => hit.file);
+  };
+  const scanned = ['crates/x/src/x.rs'];
+  assert.deepEqual(kept('h::decl!();'), []);
+  assert.deepEqual(kept('ext::decl!(x);'), scanned);
+  assert.deepEqual(kept('use ext::decl;\ndecl!(x);'), scanned);
+  assert.deepEqual(kept('macro_rules! vec { () => { mod hidden; } }\nvec![];'), scanned);
+  assert.deepEqual(kept('#[ext::make_mods]\nfn f() {}'), scanned);
+  assert.deepEqual(kept('#[derive(Debug, ext::Mods)]\nstruct S;'), scanned);
+  assert.deepEqual(kept('#[cfg_attr(feature = "f", ext::make_mods)]\nfn f() {}'), scanned);
+  assert.deepEqual(kept('#[derive(Debug, Clone)]\n#[allow(dead_code)]\nstruct S;'), []);
+  // A dependency renamed to a catalogued crate's name is not that crate.
+  const lock = 'version = 4\n\n[[package]]\nname = "anyhow"\nversion = "1.0.103"\n\n'
+    + '[[package]]\nname = "x"\nversion = "0.1.0"\ndependencies = [\n "other",\n]\n';
+  assert.deepEqual(kept('pub fn f() { anyhow::bail!("no") }', { 'Cargo.lock': lock }), scanned);
+});
