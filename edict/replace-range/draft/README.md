@@ -35,7 +35,7 @@ The whole Text, Reference, Rope and ReplaceRange drafts remain uncompiled;
 
 ## Historical upstream result before module pinning
 
-Measured again on 2026-10-30 with Amblicit (formerly Edict)
+Measured again on 2026-10-30 with Ambyte
 `980c3ae3ff2ef96a0d026f9afdd77d61758cd57c` and the observed Echo checkout
 `9c32e0b5e633ca68383ef09b5da7a4bc2d6b8e9e`. The provider bytes are identified
 separately by their manifest hash; the checkout is not a provider-source attestation. The reproducible
