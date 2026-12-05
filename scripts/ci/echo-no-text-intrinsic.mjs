@@ -433,6 +433,10 @@ export function scanEchoRevision(echoRepository, revision) {
     return scope;
   };
   const external = crateNames(read('Cargo.lock') ?? '', manifests.map(read), workspace);
+  // A name bound with `as` (`use ext as e;`, `extern crate ext as e;`) can rename another crate (#489).
+  for (const file of rust) {
+    for (const [, alias] of text(file).matchAll(/\bas\s+([A-Za-z_][A-Za-z0-9_]*)\s*[;,}]/g)) external.add(alias);
+  }
   const reexports = new Set(rust.filter(byPath).flatMap((file) => [...externalReexports(text(file), (root) => external.has(root))]));
   const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? ''), workspace,
     { reexports, externalRoot: (root) => external.has(root) });

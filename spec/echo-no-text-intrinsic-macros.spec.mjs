@@ -200,4 +200,9 @@ test('a local path to a re-exported external macro or derive keeps the file scan
   assert.deepEqual(kept('use ext::δ;\npub fn f() { δ!(x); }', ''), scanned);
   assert.deepEqual(kept('use ext::{δ};\npub fn f() { δ!(x); }', ''), scanned);
   assert.deepEqual(kept('use self::m::*;\npub fn f() { decl!(); }', 'pub fn g() {}\n'), []);
+  // A crate renamed with `as` is still another crate.
+  assert.deepEqual(kept('use ext as e;\nuse e::Debug;\n#[derive(Debug)]\nstruct S;', ''), scanned);
+  assert.deepEqual(kept('use self::m::Debug;\n#[derive(Debug)]\nstruct S;', 'use ext as e;\npub use e::Debug;\n'), scanned);
+  assert.deepEqual(kept('use self::m::decl;\npub fn f() { decl!(x); }', 'use ext as e;\npub use e::decl;\n'), scanned);
+  assert.deepEqual(kept('use self::m::Debug;\n#[derive(Debug)]\nstruct S;', 'extern crate ext as e;\npub use e::Debug;\n'), scanned);
 });
