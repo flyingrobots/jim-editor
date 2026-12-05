@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `scripts/deps/echo-edict-relock.mjs` now regenerates the schema-2 fixture
+  artifact and its sidecar, and moves the retained-oracle pin
+  `RETAINED_ORACLE_SHA256` to the regenerated oracle (#409). A relock no longer
+  leaves the two schema-2 fixture specs red until someone runs
+  `generate.mts --write` by hand. The 40 retained cases stay frozen: if their
+  digest moves, the relock stops and restores every managed file.
+
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
   `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
   compiler checkout in CI, the README and the roadmap planning guide name the
