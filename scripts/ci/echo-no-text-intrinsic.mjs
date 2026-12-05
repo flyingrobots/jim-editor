@@ -255,32 +255,90 @@ export function exactPathAttributeTargets(namer, text) {
   return targets;
 }
 
-// Standard macros whose expansion cannot declare a module (#480).
-const NON_DECLARING_MACROS = new Set(['assert', 'assert_eq', 'assert_ne', 'debug_assert', 'debug_assert_eq',
+// Standard macros whose expansion cannot declare a module (#480). `include!`
+// can, but `pathTargets` and `UNRESOLVED_PATH` already follow it.
+const NON_DECLARING_MACROS = new Set(['assert', 'include', 'assert_eq', 'assert_ne', 'debug_assert', 'debug_assert_eq',
   'debug_assert_ne', 'cfg', 'column', 'compile_error', 'concat', 'dbg', 'env', 'eprint', 'eprintln', 'file',
   'format', 'format_args', 'include_bytes', 'include_str', 'line', 'matches', 'module_path', 'option_env', 'panic',
-  'print', 'println', 'stringify', 'todo', 'unimplemented', 'unreachable', 'vec', 'write', 'writeln']);
+  'print', 'println', 'stringify', 'thread_local', 'todo', 'unimplemented', 'unreachable', 'vec', 'write', 'writeln']);
 // Keywords before a unary `!` (`return !(x)`) are not macro names.
 const KEYWORDS = new Set(['as', 'break', 'else', 'if', 'in', 'let', 'match', 'move', 'mut', 'return', 'while', 'yield']);
 const MACRO_CALL = /((?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*)(?:r#)?([A-Za-z_][A-Za-z0-9_]*)\s*!\s*[([{]/g;
 
+const DEFINITION = /\bmacro_rules\s*!\s*(?:r#)?([A-Za-z_][A-Za-z0-9_]*)\s*[([{]/g;
+const CLOSE = { '(': ')', '[': ']', '{': '}' };
+// Text a macro body can emit that declares or loads a module.
+const LOADS_MODULE = /\bmod\b|#\s*!?\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\b|\binclude\s*!/;
+const MACRO_DEPTH = 8;
+
+/** The `macro_rules!` definitions in `text` as [name, body, start, end] (#480). */
+export function macroDefinitions(text) {
+  const found = [];
+  for (const match of text.matchAll(DEFINITION)) {
+    const open = match.index + match[0].length - 1;
+    const stack = [CLOSE[text[open]]];
+    let index = open + 1;
+    for (; index < text.length && stack.length > 0; index += 1) {
+      if (CLOSE[text[index]] !== undefined) stack.push(CLOSE[text[index]]);
+      else if (text[index] === stack[stack.length - 1]) stack.pop();
+    }
+    found.push([match[1], text.slice(open + 1, index - 1), match.index, index]);
+  }
+  return found;
+}
+
 /**
- * True when production text `text` invokes a macro the scan cannot rule out
- * declaring a module: anything but a standard macro named bare or through
- * `std`, `core` or `alloc`. A macro from another crate (`y::decl!(x);`
- * expanding to `pub mod x;`) leaves no `mod` text to read (#480).
+ * A resolver telling whether the macro `name` could expand to a module
+ * declaration. Standard macros cannot. A macro with a `macro_rules!`
+ * definition in `definitions` (name to bodies) can only when some body emits
+ * `mod`, a `path` attribute or `include!`, calls a macro through a
+ * metavariable, or calls a macro that can, to `MACRO_DEPTH` levels. Any other
+ * macro (a registry crate's, a proc macro) can (#480).
  */
-export function mayDeclareModules(text) {
+export function moduleMacroResolver(definitions) {
+  const memo = new Map();
+  const could = (name, depth) => {
+    if (NON_DECLARING_MACROS.has(name)) return false;
+    const bodies = definitions.get(name);
+    if (bodies === undefined || depth === 0) return true;
+    if (memo.has(name)) return memo.get(name);
+    memo.set(name, true);
+    const result = bodies.some((body) => LOADS_MODULE.test(body)
+      || invokedMacros(body).some((callee) => callee === null || could(callee, depth - 1)));
+    memo.set(name, result);
+    return result;
+  };
+  return (name) => could(name, MACRO_DEPTH);
+}
+
+// The macros `text` invokes by name; null for one named by a metavariable.
+function invokedMacros(text) {
+  const names = [];
   for (const match of text.matchAll(MACRO_CALL)) {
     const before = text[match.index - 1];
+    if (before === '$') { names.push(null); continue; }
     if (before !== undefined && /[A-Za-z0-9_]/.test(before)) continue;
     const [, qualifier, name] = match;
-    if (qualifier === '' && KEYWORDS.has(name)) continue;
+    if ((qualifier === '' && KEYWORDS.has(name)) || name === 'macro_rules') continue;
     const root = qualifier.split('::')[0].trim();
-    if (NON_DECLARING_MACROS.has(name) && ['', 'std', 'core', 'alloc'].includes(root)) continue;
-    return true;
+    if (NON_DECLARING_MACROS.has(name) && !['', 'std', 'core', 'alloc'].includes(root)) { names.push(`${root}::${name}`); continue; }
+    names.push(name);
   }
-  return false;
+  return names;
+}
+
+/**
+ * True when production text `text`, outside its own `macro_rules!` bodies,
+ * invokes a macro `could` does not rule out declaring a module. A macro from
+ * another crate (`y::decl!(x);` expanding to `pub mod x;`) leaves no `mod`
+ * text to read (#480).
+ */
+export function mayDeclareModules(text, could = (name) => !NON_DECLARING_MACROS.has(name)) {
+  let outside = '';
+  let from = 0;
+  for (const [, , start, end] of macroDefinitions(text)) { outside += text.slice(from, start); from = end; }
+  outside += text.slice(from);
+  return invokedMacros(outside).some((name) => name === null || could(name));
 }
 
 /** The `.rs` files a Cargo manifest builds as a library, binary or build script (not tests, benches or examples). */
@@ -312,8 +370,7 @@ export function manifestTargets(manifest, text) {
  * declares it: true only when a `path` attribute outside comments names the
  * file and no production text in its crate mentions `mod <name>` (#477).
  * Production `path` text naming the file pins it.
- * A parent whose production text `mayDeclareModules` and that is not itself
- * test-only also keeps the file scanned, for both proofs (#480).
+ * A crate whose kept text `mayDeclareModules` is pinned by the caller (#480).
  * Anything else is not proven, so the file is scanned.
  */
 export function testOnlyModule(file, read, pinned = () => false, memo = new Map(), rootsIn = () => [],
@@ -340,10 +397,8 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
   for (const candidate of parents) {
     const source = read(candidate);
     if (source === null) continue;
-    const production = productionText(source);
-    // A production macro in a parent could expand to `mod <name>;` (#480).
-    if (mayDeclareModules(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn, pathDeclared)) return false;
     if (!mention.test(source)) continue;
+    const production = productionText(source);
     if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
     if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn, pathDeclared)) return false;
     if (declaration.test(source)) declared = true;
@@ -427,14 +482,26 @@ export function scanEchoRevision(echoRepository, revision) {
     return !(crateFiles.get(crateOf(file)) ?? []).some((other) => kept(other)
       && (mention.test(text(other)) || OPAQUE_MOD.test(text(other))));
   };
+  // Every `macro_rules!` in the tree, so an in-tree macro is judged by its body (#480).
+  const definitions = new Map();
+  for (const file of rust) {
+    for (const [name, body] of macroDefinitions(productionText(read(file), false))) {
+      if (!definitions.has(name)) definitions.set(name, []);
+      definitions.get(name).push(body);
+    }
+  }
+  const could = moduleMacroResolver(definitions);
   let named = new Set();
   let opaque = new Set();
+  let macroOpaque = new Set();
   let files;
   for (;;) {
     const memo = new Map();
-    const [currentNamed, currentOpaque] = [named, opaque];
+    const [currentNamed, currentOpaque, currentMacroOpaque] = [named, opaque, macroOpaque];
+    // A macro-opaque crate keeps every production-path file scanned; unlike an
+    // opaque crate, it does not pull in test-target files.
     const pinned = (file) => targets.has(file) || currentNamed.has(file) || /(^|\/)src\/bin\//.test(file)
-      || currentOpaque.has(crateOf(file));
+      || currentOpaque.has(crateOf(file)) || currentMacroOpaque.has(crateOf(file));
     const candidate = (file) => byPath(file) || currentNamed.has(file) || (file.endsWith('.rs') && currentOpaque.has(crateOf(file)));
     const keptMemo = new Map();
     const kept = (file) => candidate(file) && !testOnlyModule(file, read, pinned, keptMemo, rootsIn);
@@ -442,13 +509,17 @@ export function scanEchoRevision(echoRepository, revision) {
     files = tree.filter((file) => candidate(file) && !testOnlyModule(file, read, pinned, memo, rootsIn, pathDeclared));
     const nextNamed = new Set();
     const nextOpaque = new Set();
+    const nextMacroOpaque = new Set();
     for (const file of files) {
-      if (!file.endsWith('.rs') || !/\b(path|include)/.test(read(file))) continue;
+      if (!file.endsWith('.rs')) continue;
+      // A macro that could declare a module makes its crate opaque (#480).
+      if (mayDeclareModules(text(file), could)) nextMacroOpaque.add(crateOf(file));
+      if (!/\b(path|include)/.test(read(file))) continue;
       if (UNRESOLVED_PATH.test(text(file))) nextOpaque.add(crateOf(file));
       for (const target of pathTargets(file, text(file), crateFiles.get(crateOf(file)) ?? [])) nextNamed.add(target);
     }
-    if (nextNamed.size === named.size && nextOpaque.size === opaque.size) break;
-    [named, opaque] = [nextNamed, nextOpaque];
+    if (nextNamed.size === named.size && nextOpaque.size === opaque.size && nextMacroOpaque.size === macroOpaque.size) break;
+    [named, opaque, macroOpaque] = [nextNamed, nextOpaque, nextMacroOpaque];
   }
   const hits = [];
   for (const file of files) {
