@@ -411,7 +411,12 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
     if (external !== null && STD_ROOTS.includes(external[1])) return !NON_DECLARING_MACROS.has(callee.name);
     if (external !== null && !local(external[1])) return !catalogued(callee, text, user);
     if (definitions.has(callee.name)) return could(callee.name, depth, user);
-    return !NON_DECLARING_MACROS.has(callee.name) && !catalogued(callee, text, user);
+    // A glob import from another crate can shadow a standard macro name.
+    const shadowing = [...text.matchAll(/\buse\s+(?:::)?([A-Za-z_][A-Za-z0-9_]*)::[^;]*\*/g)]
+      .some(([, root]) => !STD_ROOTS.includes(root) && !local(root)
+        && !catalogued({ root, name: callee.name, kind: 'glob' }, text, user));
+    if (NON_DECLARING_MACROS.has(callee.name) && !shadowing) return false;
+    return !catalogued(callee, text, user);
   };
   return (callee, text, user) => judge(callee, text, user, MACRO_DEPTH);
 }
@@ -442,21 +447,31 @@ export function catalogueResolver(catalogue, lock) {
       .filter(([name]) => name === krate).map(([, version]) => version ?? (all.length === 1 ? all[0] : null));
     return named.includes(null) ? all : named;
   };
+  // An expander is a transitive dependency, so every locked version counts.
+  const expandersListed = (entry) => (entry.expanders ?? []).every((expander) => {
+    const locked = (packages.get(expander.crate) ?? []).map((item) => item.version);
+    return locked.length > 0 && locked.every((version) => expander.versions.includes(version));
+  });
   const entries = (user) => catalogue.entries.filter((entry) => {
     const used = versions(entry.crate, user);
-    return used.length > 0 && used.every((version) => entry.versions.includes(version));
+    return used.length > 0 && used.every((version) => entry.versions.includes(version)) && expandersListed(entry);
   });
   const field = { bang: 'macros', attribute: 'attributes', derive: 'derives' };
   return ({ root, name, kind }, text, user) => entries(user).some((entry) => {
     const krate = entry.crate.replace(/-/g, '_');
+    // kind glob: true when a glob import of `root` cannot bring in `name`.
+    if (kind === 'glob') return root === krate && entry.exports !== undefined && !entry.exports.includes(name);
     if ((entry[field[kind]] ?? []).includes(name)) return root === krate || (root === '' && imports(text, krate, name));
     if (root !== '') return false;
     if (kind === 'bang') {
       return (entry.generated ?? []).includes(name)
         && entry.macros.some((macro) => new RegExp(`\\b${krate}\\s*::\\s*${macro}\\s*!`).test(text));
     }
+    // A helper is inert only beside its owning derive, and only when no
+    // `use` brings in another item of that name.
     return kind === 'attribute' && (entry.helpers ?? []).includes(name)
-      && [...(entry.derives ?? []), ...(entry.attributes ?? [])].some((owner) => new RegExp(`\\b${owner}\\b`).test(text));
+      && !new RegExp(`\\buse\\s[^;]*\\b${name}\\b`).test(text)
+      && (entry.derives ?? []).some((owner) => new RegExp(`\\bderive\\s*\\([^)]*\\b${owner}\\b`).test(text));
   });
 }
 
@@ -473,7 +488,8 @@ export function mayDeclareModules(text, could = moduleMacroResolver(new Map()), 
   let from = 0;
   for (const [, , start, end] of macroDefinitions(text)) { outside += text.slice(from, start); from = end; }
   outside += text.slice(from);
-  return invokedMacros(stripLiterals(outside)).some((callee) => callee === null || could(callee, scope, user));
+  const names = stripLiterals(scope);
+  return invokedMacros(stripLiterals(outside)).some((callee) => callee === null || could(callee, names, user));
 }
 
 /** The `.rs` files a Cargo manifest builds as a library, binary or build script (not tests, benches or examples). */
