@@ -7,7 +7,7 @@
 //! evaluates the effect program in a recording frame, and derives the
 //! proposal. It performs no replacement and links no native rope planner.
 use echo_edict_canonical::{encode_canonical_cbor_v1 as encode, CanonicalValueV1 as Value};
-use warp_core::edict_effects::{EffectFrameError, EffectMutation, TypedNodeRead};
+use warp_core::edict_effects::{EffectFrameError, EffectKeyDeclaration, EffectMutation, TypedNodeRead};
 use warp_core::edict_pure::EvaluationLimits;
 use warp_core::{
     make_head_id, AtomPayload, AttachmentValue, EchoOperationAdmissionPolicy,
@@ -26,15 +26,27 @@ pub struct CaseNode {
     pub atom: Option<(TypeId, Vec<u8>)>,
 }
 
+/// What the frame may read.
+pub enum Grants {
+    /// The case lists the range edge types and typed node reads itself. Only
+    /// for fixture packages that carry no `key_declaration`.
+    Explicit { edge_types: Vec<TypeId>, typed_reads: Vec<(NodeId, TypeId)> },
+    /// Derived from the installed package's `key_declaration` for this input,
+    /// as Echo's Tick does (ruling C023, jedit#445): range edge types from the
+    /// read `outgoingRange` keys, the node aperture from the full node keys
+    /// with `absent_node_type`. `withhold` drops one derived edge type, for
+    /// the negative case.
+    Declared { absent_node_type: TypeId, withhold: Option<TypeId> },
+}
+
 /// The graph a case runs over, its worldline root, and what the frame may read.
 pub struct Case {
     pub warp: WarpId,
     pub root: NodeId,
     pub nodes: Vec<CaseNode>,
     pub edges: Vec<EdgeRecord>,
-    pub edge_types: Vec<TypeId>,
+    pub grants: Grants,
     pub max_edge_scans: u64,
-    pub typed_reads: Vec<(NodeId, TypeId)>,
     pub input: Vec<u8>,
 }
 
@@ -42,8 +54,9 @@ pub struct Case {
 pub struct PackageUnderTest {
     pub bytes: Vec<u8>,
     pub pin: [u8; 32],
-    pub operation: &'static str,
-    pub authority_label: &'static [u8],
+    pub operation: String,
+    /// The authority profile identity the exact policy names.
+    pub authority: [u8; 32],
     /// The package's declared ceiling, which the exact policy matches.
     pub budget: (u64, u64, u64),
     /// The budget delegated to the invocation and its frame, within the ceiling.
@@ -59,6 +72,11 @@ pub struct Observation {
     pub reads: Vec<(u8, [u8; 32], [u8; 32])>,
     /// The derived patch's operation count, or the derivation refusal.
     pub derived_ops: Option<Result<usize, String>>,
+    /// The range edge types the frame granted, ascending.
+    pub granted_edge_types: Vec<TypeId>,
+    /// The range edge types the package's `key_declaration` grants for this
+    /// input, ascending, or `None` when it declares no keys.
+    pub declared_edge_types: Option<Vec<TypeId>>,
 }
 
 pub fn hash(domain: &[u8], data: &[u8]) -> [u8; 32] {
@@ -130,11 +148,12 @@ fn invocation(
     head: WriterHeadKey,
     basis: warp_core::EchoOperationEvaluationBasisV1,
     package: &PackageUnderTest,
+    semantic_budget: Option<(&str, u64)>,
     input: &[u8],
 ) -> Vec<u8> {
     let app = basis.application_basis();
     let (steps, read_bytes, write_bytes) = package.delegated;
-    encode(&map([
+    let mut fields = vec![
         ("schema", text("echo.operation-invocation/v1")),
         ("kind", text("edict-effect-program/v1")),
         ("package_id", bytes(installed.package_identity())),
@@ -162,8 +181,14 @@ fn invocation(
                 ("application_basis_value_identity", bytes(app.value_identity())),
             ]),
         ),
-    ]))
-    .expect("canonical invocation")
+    ];
+    if let Some((tariff, units)) = semantic_budget {
+        fields.push((
+            "semantic_budget",
+            map([("tariff", text(tariff)), ("units", Value::Integer(units.into()))]),
+        ));
+    }
+    encode(&map(fields)).expect("canonical invocation")
 }
 
 /// Admits the exact package and one invocation, evaluates it over the case
@@ -175,11 +200,11 @@ pub fn run(case: &Case, package: &PackageUnderTest) -> Observation {
         "package identity"
     );
     let (mut host, head) = host(case);
-    let authority = hash(b"echo:operation-profile:v1\0", package.authority_label);
+    let authority = package.authority;
     let (steps, read_bytes, write_bytes) = package.budget;
     let budget = EchoOperationBudgetV1::new(steps, read_bytes, write_bytes);
     let policy =
-        EchoOperationAdmissionPolicy::exact(package.pin, package.operation, authority, budget);
+        EchoOperationAdmissionPolicy::exact(package.pin, &package.operation, authority, budget);
     let admitted = host
         .admit_echo_operation_package(&policy, package.bytes.clone())
         .expect("the exact policy admits the package");
@@ -191,6 +216,13 @@ pub fn run(case: &Case, package: &PackageUnderTest) -> Observation {
         .as_effect_program()
         .expect("an effect program")
         .clone();
+    // A profiled package's invocation carries its tariff and static bound as
+    // the semantic budget, as Jim's Tick invocations do; an unprofiled one
+    // admits none.
+    let semantic_budget = program.effect_profile().map(|profile| match profile.bound() {
+        warp_core::edict_effects::EffectBoundV1::Constant { units } => (profile.tariff(), units),
+        _ => panic!("an unknown effect bound form"),
+    });
     let parent = host
         .echo_operation_evaluation_basis_v1(head, application_basis(&case.input))
         .expect("evaluation basis");
@@ -199,20 +231,40 @@ pub fn run(case: &Case, package: &PackageUnderTest) -> Observation {
     let admitted_invocation = host
         .admit_echo_operation_invocation(
             &EchoOperationInvocationAdmissionPolicy::new(authority, AUTHORITY_GRANT, delegated),
-            &invocation(&installed, head, parent, package, &case.input),
+            &invocation(&installed, head, parent, package, semantic_budget, &case.input),
         )
         .expect("invocation admission");
-    let reads: Vec<TypedNodeRead> = case
-        .typed_reads
-        .iter()
-        .map(|(node, absent_node_type)| TypedNodeRead {
-            node: NodeKey { warp_id: case.warp, local_id: *node },
-            absent_node_type: *absent_node_type,
-        })
-        .collect();
+    let declared = program.effect_profile().map(|profile| {
+        EffectKeyDeclaration::from_canonical_bytes(profile.declaration_bytes())
+            .expect("key declaration")
+            .select(&case.input)
+            .expect("declared keys for the input")
+    });
+    let declared_edge_types = declared.as_ref().map(|keys| keys.range_edge_types());
+    let (edge_types, reads): (Vec<TypeId>, Vec<TypedNodeRead>) = match &case.grants {
+        Grants::Explicit { edge_types, typed_reads } => (
+            edge_types.clone(),
+            typed_reads
+                .iter()
+                .map(|(node, absent_node_type)| TypedNodeRead {
+                    node: NodeKey { warp_id: case.warp, local_id: *node },
+                    absent_node_type: *absent_node_type,
+                })
+                .collect(),
+        ),
+        Grants::Declared { absent_node_type, withhold } => {
+            let keys = declared.as_ref().expect("the package declares its keys");
+            let mut types = keys.range_edge_types();
+            if let Some(withheld) = withhold {
+                assert!(types.contains(withheld), "the withheld edge type is a declared grant");
+                types.retain(|ty| ty != withheld);
+            }
+            (types, keys.node_aperture(*absent_node_type))
+        }
+    };
     let (output, completed) = {
         let mut frame = host
-            .effect_evaluation_frame_v1(parent, &case.edge_types, case.max_edge_scans, delegated, package.limits)
+            .effect_evaluation_frame_v1(parent, &edge_types, case.max_edge_scans, delegated, package.limits)
             .expect("frame")
             .with_footprint_law(program.footprint_law().clone())
             .expect("footprint law");
@@ -244,7 +296,7 @@ pub fn run(case: &Case, package: &PackageUnderTest) -> Observation {
             .map(|derived| derived.patch().ops().len())
             .map_err(|error| format!("{error:?}"))
     });
-    Observation { output, mutations, reads, derived_ops }
+    Observation { output, mutations, reads, derived_ops, granted_edge_types: edge_types, declared_edge_types }
 }
 
 /// The edge id helper the cases use for fixture edges.

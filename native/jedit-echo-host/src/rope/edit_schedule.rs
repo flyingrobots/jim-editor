@@ -138,6 +138,14 @@ pub enum ScheduleError {
     /// The walk named more unique rows than the input type admits.
     #[error("schedule names {0} rows, more than {MAX_NODES}")]
     TooManyRows(usize),
+    /// The plan needs more edges than the input type admits: the count is
+    /// the total an expansion would have reached (#446).
+    #[error("schedule names {0} edges, more than {MAX_EDGES}")]
+    TooManyEdges(usize),
+    /// The plan needs more occurrences than the input type admits: the count
+    /// is the total an expansion would have reached (#446).
+    #[error("schedule names {0} occurrences, more than {MAX_OCCURRENCES}")]
+    TooManyOccurrences(usize),
 }
 
 /// The rows the builder reads: Echo's graph store or a view of it.
@@ -456,11 +464,32 @@ impl<G: RopeRows> Rows<'_, G> {
     }
 }
 
+/// Admit one expansion (an occurrence and its `children` edges) over a
+/// schedule that already holds `occurrences` and `edges`, or refuse it. A
+/// plan that needs more is refused, never sent truncated (#446).
+const fn admit_expansion(
+    occurrences: usize,
+    edges: usize,
+    children: usize,
+) -> Result<(), ScheduleError> {
+    let occurrences = occurrences.saturating_add(1);
+    if occurrences > MAX_OCCURRENCES {
+        return Err(ScheduleError::TooManyOccurrences(occurrences));
+    }
+    let edges = edges.saturating_add(children);
+    if edges > MAX_EDGES {
+        return Err(ScheduleError::TooManyEdges(edges));
+    }
+    Ok(())
+}
+
 /// Build the version-1 schedule for one edit over Jim's rope rows.
 ///
 /// # Errors
-/// [`ScheduleError::TooManyRows`] when the walk names more rows than the
-/// input type admits.
+/// [`ScheduleError::TooManyOccurrences`] or [`ScheduleError::TooManyEdges`]
+/// when the plan needs more occurrences or edges than the input type admits,
+/// checked before each expansion; [`ScheduleError::TooManyRows`] when the
+/// walk names more rows than it admits.
 pub fn edit_schedule<G: RopeRows>(
     rows: &G,
     types: ScheduleTypes,
@@ -527,24 +556,27 @@ pub fn edit_schedule<G: RopeRows>(
         queue.push((root, expand, guide, String::new()));
     }
     let mut p = 0;
-    while p < queue.len() && edges.len() < MAX_EDGES {
+    while p < queue.len() {
         let Some((id, expand, guide, path)) = queue.get(p).cloned() else {
             break;
         };
         let position = as_u64(p);
         p = p.saturating_add(1);
-        if !expand || occurrences.len() >= MAX_OCCURRENCES {
+        if !expand {
             continue;
         }
+        let children: Vec<(u8, NodeId)> = [(LEFT_SLOT, types.left), (RIGHT_SLOT, types.right)]
+            .into_iter()
+            .filter_map(|(slot, ty)| view.child(&id, &ty).map(|child| (slot, child)))
+            .collect();
+        // Capacity is checked before the expansion is admitted (#446).
+        admit_expansion(occurrences.len(), edges.len(), children.len())?;
         let k = as_u64(occurrences.len());
         occurrences.push(ScheduleOccurrence {
             edge: position,
             node: table.row_of(id),
         });
-        for (slot, ty) in [(LEFT_SLOT, types.left), (RIGHT_SLOT, types.right)] {
-            let Some(child) = view.child(&id, &ty) else {
-                continue;
-            };
+        for (slot, child) in children {
             edges.push(ScheduleEdge {
                 from: k,
                 node: table.row_of(child),
@@ -882,5 +914,31 @@ mod fact {
             [Item::Bytes(bytes), Item::Uint(_)] if bytes.len() <= MAX_LEAF_BYTES => Some(bytes),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod capacity_tests {
+    use super::{admit_expansion, ScheduleError, MAX_EDGES, MAX_OCCURRENCES};
+
+    #[test]
+    fn admission_takes_the_last_occurrence_and_refuses_one_more() {
+        assert_eq!(admit_expansion(MAX_OCCURRENCES - 1, 0, 2), Ok(()));
+        assert_eq!(
+            admit_expansion(MAX_OCCURRENCES, 0, 0),
+            Err(ScheduleError::TooManyOccurrences(MAX_OCCURRENCES + 1))
+        );
+    }
+
+    /// Both children are counted before either edge is appended: 255 edges
+    /// plus two is refused at 257, not appended past the cap.
+    #[test]
+    fn admission_takes_the_last_edge_and_refuses_one_more() {
+        assert_eq!(admit_expansion(10, MAX_EDGES - 2, 2), Ok(()));
+        assert_eq!(admit_expansion(10, MAX_EDGES - 1, 1), Ok(()));
+        assert_eq!(
+            admit_expansion(10, MAX_EDGES - 1, 2),
+            Err(ScheduleError::TooManyEdges(MAX_EDGES + 1))
+        );
     }
 }

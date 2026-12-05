@@ -13,6 +13,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { MACRO_CATALOGUE, catalogueResolver, crateNames } from './echo-macro-catalogue.mjs';
+import { externalReexports, macroDefinitions, mayDeclareModules, moduleMacroResolver } from './echo-macro-resolver.mjs';
+
+export { catalogueResolver, macroDefinitions, mayDeclareModules, moduleMacroResolver };
+
 const ECHO_SOURCE = /git\+https:\/\/github\.com\/flyingrobots\/echo(?:\?[^#"]*)?#([0-9a-f]{40})/g;
 const TOOLCHAIN_LOCK = 'edict/replace-range/edict.toolchain-lock.json';
 
@@ -284,6 +289,7 @@ export function manifestTargets(manifest, text) {
  * declares it: true only when a `path` attribute outside comments names the
  * file and no production text in its crate mentions `mod <name>` (#477).
  * Production `path` text naming the file pins it.
+ * A crate whose kept text `mayDeclareModules` is pinned by the caller (#480).
  * Anything else is not proven, so the file is scanned.
  */
 export function testOnlyModule(file, read, pinned = () => false, memo = new Map(), rootsIn = () => [],
@@ -309,7 +315,8 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
   let declared = false;
   for (const candidate of parents) {
     const source = read(candidate);
-    if (source === null || !mention.test(source)) continue;
+    if (source === null) continue;
+    if (!mention.test(source)) continue;
     const production = productionText(source);
     if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
     if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn, pathDeclared)) return false;
@@ -394,14 +401,56 @@ export function scanEchoRevision(echoRepository, revision) {
     return !(crateFiles.get(crateOf(file)) ?? []).some((other) => kept(other)
       && (mention.test(text(other)) || OPAQUE_MOD.test(text(other))));
   };
+  // Every `macro_rules!` in the tree, so an in-tree macro is judged by its body (#480).
+  const definitions = new Map();
+  for (const file of rust) {
+    for (const [name, body] of macroDefinitions(productionText(read(file), false))) {
+      if (!definitions.has(name)) definitions.set(name, []);
+      definitions.get(name).push(body);
+    }
+  }
+  const packageOf = (crate) => {
+    const manifest = read(crate === '' ? 'Cargo.toml' : `${crate}/Cargo.toml`) ?? '';
+    return /^\[package\][^[]*?^name\s*=\s*"([^"]+)"/m.exec(manifest)?.[1] ?? '';
+  };
+  const workspace = new Set([...crateRoots].map(packageOf).filter(Boolean).map((name) => name.replace(/-/g, '_')));
+  // A file's text plus, through `use super::`, its parent modules' text, up
+  // to three levels, so a macro re-exported from a parent resolves there.
+  const parentModule = (file) => {
+    const parts = file.split('/');
+    const leaf = parts.pop();
+    if (leaf === 'mod.rs') parts.pop();
+    const dir = parts.join('/');
+    return [`${dir}.rs`, `${dir}/mod.rs`, `${dir}/lib.rs`, `${dir}/main.rs`].find((candidate) => candidate !== file && present.has(candidate));
+  };
+  const useScope = (file) => {
+    let scope = text(file);
+    for (let current = file, level = 0; level < 3 && /\buse\s+super::/.test(text(current)); level += 1) {
+      current = parentModule(current);
+      if (current === undefined) break;
+      scope += `\n${text(current)}`;
+    }
+    return scope;
+  };
+  const external = crateNames(read('Cargo.lock') ?? '', manifests.map(read), workspace);
+  // A name bound with `as` (`use ext as e;`, `extern crate ext as e;`) can rename another crate (#489).
+  for (const file of rust) {
+    for (const [, alias] of text(file).matchAll(/\bas\s+([A-Za-z_][A-Za-z0-9_]*)\s*[;,}]/g)) external.add(alias);
+  }
+  const reexports = new Set(rust.filter(byPath).flatMap((file) => [...externalReexports(text(file), (root) => external.has(root))]));
+  const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? ''), workspace,
+    { reexports, externalRoot: (root) => external.has(root) });
   let named = new Set();
   let opaque = new Set();
+  let macroOpaque = new Set();
   let files;
   for (;;) {
     const memo = new Map();
-    const [currentNamed, currentOpaque] = [named, opaque];
+    const [currentNamed, currentOpaque, currentMacroOpaque] = [named, opaque, macroOpaque];
+    // A macro-opaque crate keeps every production-path file scanned; unlike an
+    // opaque crate, it does not pull in test-target files.
     const pinned = (file) => targets.has(file) || currentNamed.has(file) || /(^|\/)src\/bin\//.test(file)
-      || currentOpaque.has(crateOf(file));
+      || currentOpaque.has(crateOf(file)) || currentMacroOpaque.has(crateOf(file));
     const candidate = (file) => byPath(file) || currentNamed.has(file) || (file.endsWith('.rs') && currentOpaque.has(crateOf(file)));
     const keptMemo = new Map();
     const kept = (file) => candidate(file) && !testOnlyModule(file, read, pinned, keptMemo, rootsIn);
@@ -409,13 +458,17 @@ export function scanEchoRevision(echoRepository, revision) {
     files = tree.filter((file) => candidate(file) && !testOnlyModule(file, read, pinned, memo, rootsIn, pathDeclared));
     const nextNamed = new Set();
     const nextOpaque = new Set();
+    const nextMacroOpaque = new Set();
     for (const file of files) {
-      if (!file.endsWith('.rs') || !/\b(path|include)/.test(read(file))) continue;
+      if (!file.endsWith('.rs')) continue;
+      // A macro that could declare a module makes its crate opaque (#480).
+      if (mayDeclareModules(text(file), could, packageOf(crateOf(file)), useScope(file))) nextMacroOpaque.add(crateOf(file));
+      if (!/\b(path|include)/.test(read(file))) continue;
       if (UNRESOLVED_PATH.test(text(file))) nextOpaque.add(crateOf(file));
       for (const target of pathTargets(file, text(file), crateFiles.get(crateOf(file)) ?? [])) nextNamed.add(target);
     }
-    if (nextNamed.size === named.size && nextOpaque.size === opaque.size) break;
-    [named, opaque] = [nextNamed, nextOpaque];
+    if (nextNamed.size === named.size && nextOpaque.size === opaque.size && nextMacroOpaque.size === macroOpaque.size) break;
+    [named, opaque, macroOpaque] = [nextNamed, nextOpaque, nextMacroOpaque];
   }
   const hits = [];
   for (const file of files) {
