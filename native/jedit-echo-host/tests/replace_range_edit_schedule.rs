@@ -160,7 +160,7 @@ fn jims_builder_matches_the_reference_on_deep_ropes() {
             count += 1;
         }
     }
-    assert_eq!(count, 72);
+    assert_eq!(count, 75);
 }
 
 /// A Branch whose children are itself: the witness text walk must stay

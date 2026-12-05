@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The ReplaceRange contract now states its supported-input envelope and the
+  64-chunk equality limit (#440). A genuine no-op whose range touches more
+  than 64 stored leaves is refused as `ClosureInsufficient`; one across 64
+  leaves is `NoOp`, and an edit that differs only past the 64th leaf still
+  commits through its witness. A `fragmented-16` deep-vector shape and
+  `tests/replace_range_envelope.rs` pin all three through Echo's Tick. The
+  deep vectors grow from 72 to 75 cases.
+
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
   `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
   compiler checkout in CI, the README and the roadmap planning guide name the
