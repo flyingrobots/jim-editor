@@ -366,6 +366,23 @@ function stripLiterals(text) {
   return text.replace(/'(?:[^'\\\n]|\\.)'|r(#*)"[\s\S]*?"\1|"(?:[^"\\]|\\[\s\S])*"/g, '""');
 }
 
+// The crates whose macros can shadow the standard prelude in `text`: each
+// path root of a `use` item with a glob (`use a::*`, `use {std::fmt, a::*}`),
+// and each `#[macro_use] extern crate`. A glob inside a group is attributed to
+// every root the group names, which over-approximates.
+function globRoots(text) {
+  const roots = [];
+  for (const [item] of text.matchAll(/\buse\s[^;]*;/g)) {
+    if (!item.includes('*')) continue;
+    const body = item.replace(/^use\s+(?:::)?/, '');
+    const top = /^([A-Za-z_][A-Za-z0-9_]*)\s*::/.exec(body);
+    if (top !== null) roots.push(top[1]);
+    else for (const [, root] of body.matchAll(/(?:^|[{,]\s*)(?:::)?([A-Za-z_][A-Za-z0-9_]*)\s*::/g)) roots.push(root);
+  }
+  for (const [, root] of text.matchAll(/#\s*\[\s*macro_use\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?extern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)/g)) roots.push(root);
+  return roots;
+}
+
 // True when `text` imports `name` from `krate` by name or glob.
 function imports(text, krate, name) {
   return new RegExp(`\\buse\\s+(?:::)?${krate}::[^;]*(?:\\b${name}\\b|\\*)`).test(text);
@@ -412,9 +429,8 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
     if (external !== null && !local(external[1])) return !catalogued(callee, text, user);
     if (definitions.has(callee.name)) return could(callee.name, depth, user);
     // A glob import from another crate can shadow a standard macro name.
-    const shadowing = [...text.matchAll(/\buse\s+(?:::)?([A-Za-z_][A-Za-z0-9_]*)::[^;]*\*/g)]
-      .some(([, root]) => !STD_ROOTS.includes(root) && !local(root)
-        && !catalogued({ root, name: callee.name, kind: 'glob' }, text, user));
+    const shadowing = globRoots(text).some((root) => !STD_ROOTS.includes(root) && !local(root)
+      && !catalogued({ root, name: callee.name, kind: 'glob' }, text, user));
     if (NON_DECLARING_MACROS.has(callee.name) && !shadowing) return false;
     return !catalogued(callee, text, user);
   };
