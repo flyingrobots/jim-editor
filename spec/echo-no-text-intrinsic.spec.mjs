@@ -7,37 +7,15 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { cleanGitEnv, git } from './git-fixture-helpers.mjs';
+import { GENERIC, fixture } from './echo-scan-fixture.mjs';
 import { forbiddenNames, isProductionSource, pinnedEchoRevisions, scanEchoRevision } from '../scripts/ci/echo-no-text-intrinsic.mjs';
 
 const GATE = fileURLToPath(new URL('../scripts/ci/echo-no-text-intrinsic.mjs', import.meta.url));
-
-// A scratch Echo repository holding `files`, plus a scratch jedit root pinning its head.
-function fixture(files) {
-  const base = mkdtempSync(path.join(tmpdir(), 'echo-no-text-'));
-  const echo = path.join(base, 'echo');
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(echo, file)), { recursive: true });
-    writeFileSync(path.join(echo, file), text);
-  }
-  git(base, 'init', '-q', echo);
-  git(echo, 'add', '.');
-  git(echo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'fixture');
-  const revision = git(echo, 'rev-parse', 'HEAD');
-  const jedit = path.join(base, 'jedit');
-  mkdirSync(path.join(jedit, 'edict/replace-range'), { recursive: true });
-  writeFileSync(path.join(jedit, 'edict/replace-range/edict.toolchain-lock.json'), JSON.stringify({ echo: { commit: revision } }));
-  writeFileSync(path.join(jedit, 'Cargo.lock'),
-    `source = "git+https://github.com/flyingrobots/echo?rev=${revision}#${revision}"\n`);
-  git(base, 'init', '-q', jedit);
-  git(jedit, 'add', '.');
-  return { echo, jedit, revision };
-}
 
 function gate({ echo, jedit }) {
   return spawnSync(process.execPath, [GATE, echo, jedit], { encoding: 'utf8', env: cleanGitEnv() });
 }
 
-const GENERIC = 'pub fn apply(bytes: &[u8]) -> usize { bytes.len() }\n';
 
 test('the gate passes an Echo whose production code has no text concepts', () => {
   const result = gate(fixture({ 'crates/warp-core/src/lib.rs': GENERIC }));
@@ -464,29 +442,3 @@ test('a const-generic brace in a test-only signature does not end the item', () 
   assert.deepEqual(forbiddenNames('#[cfg(test)]\nfn t(a: u8, b: u8) -> bool { a<b }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
 });
 
-// #480: a macro from another crate leaves no `mod` text in the declaring
-// crate, so neither proof may skip a file such a macro could load.
-test('a macro invocation that could declare the module keeps a gated file scanned', () => {
-  const rope = 'pub fn rope() {}\n';
-  const cases = [
-    `${GENERIC}y::decl!(x);\n#[cfg(test)]\nmod x;\n`,
-    `${GENERIC}decl!(x);\n#[cfg(test)]\nmod x;\n`,
-    `${GENERIC}y::decl!(x);\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
-    `${GENERIC}y::decl! { x }\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
-  ];
-  for (const source of cases) {
-    const { echo, revision } = fixture({ 'crates/x/Cargo.toml': '', 'crates/x/src/lib.rs': source, 'crates/x/src/x.rs': rope });
-    assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/x.rs'], source);
-  }
-});
-
-// Standard macros, and a foreign macro outside the file's parent modules, leave both proofs intact.
-test('a macro that cannot load the gated file keeps both proofs', () => {
-  const { echo, revision } = fixture({
-    'crates/x/Cargo.toml': '', 'crates/x/src/other.rs': 'y::decl!(z);\n', 'crates/x/src/x.rs': 'pub fn rope() {}\n',
-    'crates/x/src/lib.rs': 'pub fn f() { assert_eq!(1, 1); println!("{}", vec![1].len()); }\nmod other;\n'
-      + '#[cfg(test)]\nmod x;\n#[cfg(test)]\n#[path = "y.rs"]\nmod t;\n',
-    'crates/x/src/y.rs': 'pub fn rope() {}\n',
-  });
-  assert.deepEqual(scanEchoRevision(echo, revision).hits, []);
-});
