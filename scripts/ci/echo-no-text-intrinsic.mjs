@@ -265,6 +265,7 @@ const NON_DECLARING_MACROS = new Set(['assert', 'include', 'assert_eq', 'assert_
 const KEYWORDS = new Set(['as', 'break', 'else', 'if', 'in', 'let', 'match', 'move', 'mut', 'return', 'while', 'yield']);
 const MACRO_CALL = /((?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*)(?:r#)?([A-Za-z_][A-Za-z0-9_]*)\s*!\s*[([{]/g;
 
+const MACRO_CATALOGUE = JSON.parse(readFileSync(new URL('./echo-macro-catalogue.json', import.meta.url), 'utf8'));
 const DEFINITION = /\bmacro_rules\s*!\s*(?:r#)?([A-Za-z_][A-Za-z0-9_]*)\s*[([{]/g;
 const CLOSE = { '(': ')', '[': ']', '{': '}' };
 // Text a macro body can emit that declares or loads a module.
@@ -295,7 +296,7 @@ export function macroDefinitions(text) {
  * metavariable, or calls a macro that can, to `MACRO_DEPTH` levels. Any other
  * macro (a registry crate's, a proc macro) can (#480).
  */
-export function moduleMacroResolver(definitions) {
+export function moduleMacroResolver(definitions, catalogued = () => false) {
   const memo = new Map();
   const could = (name, depth) => {
     if (NON_DECLARING_MACROS.has(name)) return false;
@@ -304,27 +305,72 @@ export function moduleMacroResolver(definitions) {
     if (memo.has(name)) return memo.get(name);
     memo.set(name, true);
     const result = bodies.some((body) => LOADS_MODULE.test(body)
-      || invokedMacros(body).some((callee) => callee === null || could(callee, depth - 1)));
+      || invokedMacros(body).some((callee) => callee === null || could(callee.name, depth - 1)));
     memo.set(name, result);
     return result;
   };
-  return (name) => could(name, MACRO_DEPTH);
+  return (call, text, user) => {
+    if (NON_DECLARING_MACROS.has(call.name) && ['', 'std', 'core', 'alloc'].includes(call.root)) return false;
+    if (catalogued(call, text, user)) return false;
+    return call.root !== '' && !['crate', 'self', 'super', '$crate'].includes(call.root) ? !definitions.has(call.name) || could(call.name, MACRO_DEPTH)
+      : could(call.name, MACRO_DEPTH);
+  };
 }
 
-// The macros `text` invokes by name; null for one named by a metavariable.
+// The macros `text` invokes, as { root, name } (`root` is the path's first
+// segment, '' when bare); null for one named by a metavariable.
 function invokedMacros(text) {
-  const names = [];
+  const calls = [];
   for (const match of text.matchAll(MACRO_CALL)) {
     const before = text[match.index - 1];
-    if (before === '$') { names.push(null); continue; }
+    if (before === '$') { calls.push(null); continue; }
     if (before !== undefined && /[A-Za-z0-9_]/.test(before)) continue;
     const [, qualifier, name] = match;
     if ((qualifier === '' && KEYWORDS.has(name)) || name === 'macro_rules') continue;
-    const root = qualifier.split('::')[0].trim();
-    if (NON_DECLARING_MACROS.has(name) && !['', 'std', 'core', 'alloc'].includes(root)) { names.push(`${root}::${name}`); continue; }
-    names.push(name);
+    calls.push({ root: qualifier.split('::')[0].trim(), name });
   }
-  return names;
+  return calls;
+}
+
+/**
+ * The external macros `catalogue` rules out, as a function of (call,
+ * invoking text, invoking package): only when every version of the macro's
+ * crate that package builds against in Echo's `lock` is catalogued. A
+ * qualified call matches by crate; a bare one only when the invoking text
+ * imports it from that crate (`use krate::...name` or a glob), or, for a
+ * `generated` macro, invokes the entry's macro (#480).
+ */
+export function catalogueResolver(catalogue, lock) {
+  const packages = new Map();
+  for (const block of lock.split(/\n\[\[package\]\]\n/).slice(1)) {
+    const name = /^name = "([^"]+)"/m.exec(block)?.[1];
+    const version = /^version = "([^"]+)"/m.exec(block)?.[1];
+    if (name === undefined || version === undefined) continue;
+    const dependencies = [.../^ "([^"]+)",?$/gm[Symbol.matchAll](block)].map((match) => match[1].split(' '));
+    if (!packages.has(name)) packages.set(name, []);
+    packages.get(name).push({ version, dependencies });
+  }
+  // The versions of `krate` that package `user` builds against: the ones its
+  // lock entries name, or every locked version when that cannot be read.
+  const versions = (krate, user) => {
+    const all = (packages.get(krate) ?? []).map((entry) => entry.version);
+    const named = (packages.get(user) ?? []).flatMap((entry) => entry.dependencies)
+      .filter(([name]) => name === krate).map(([, version]) => version ?? (all.length === 1 ? all[0] : null));
+    return named.length === 0 || named.includes(null) ? all : named;
+  };
+  const entries = (user) => catalogue.entries.filter((entry) => {
+    const used = versions(entry.crate, user);
+    return used.length > 0 && used.every((version) => entry.versions.includes(version));
+  });
+  return ({ root, name }, text, user) => entries(user).some((entry) => {
+    const krate = entry.crate.replace(/-/g, '_');
+    if (entry.macros.includes(name)) {
+      if (root === krate) return true;
+      return root === '' && new RegExp(`\\buse\\s+(?:::)?${krate}::[^;]*(?:\\b${name}\\b|\\*)`).test(text);
+    }
+    return root === '' && (entry.generated ?? []).includes(name)
+      && entry.macros.some((macro) => new RegExp(`\\b${krate}\\s*::\\s*${macro}\\s*!`).test(text));
+  });
 }
 
 /**
@@ -333,12 +379,12 @@ function invokedMacros(text) {
  * another crate (`y::decl!(x);` expanding to `pub mod x;`) leaves no `mod`
  * text to read (#480).
  */
-export function mayDeclareModules(text, could = (name) => !NON_DECLARING_MACROS.has(name)) {
+export function mayDeclareModules(text, could = (call) => !NON_DECLARING_MACROS.has(call.name), user = '') {
   let outside = '';
   let from = 0;
   for (const [, , start, end] of macroDefinitions(text)) { outside += text.slice(from, start); from = end; }
   outside += text.slice(from);
-  return invokedMacros(outside).some((name) => name === null || could(name));
+  return invokedMacros(outside).some((call) => call === null || could(call, text, user));
 }
 
 /** The `.rs` files a Cargo manifest builds as a library, binary or build script (not tests, benches or examples). */
@@ -490,7 +536,11 @@ export function scanEchoRevision(echoRepository, revision) {
       definitions.get(name).push(body);
     }
   }
-  const could = moduleMacroResolver(definitions);
+  const packageOf = (crate) => {
+    const manifest = read(crate === '' ? 'Cargo.toml' : `${crate}/Cargo.toml`) ?? '';
+    return /^\[package\][^[]*?^name\s*=\s*"([^"]+)"/m.exec(manifest)?.[1] ?? '';
+  };
+  const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? ''));
   let named = new Set();
   let opaque = new Set();
   let macroOpaque = new Set();
@@ -513,7 +563,7 @@ export function scanEchoRevision(echoRepository, revision) {
     for (const file of files) {
       if (!file.endsWith('.rs')) continue;
       // A macro that could declare a module makes its crate opaque (#480).
-      if (mayDeclareModules(text(file), could)) nextMacroOpaque.add(crateOf(file));
+      if (mayDeclareModules(text(file), could, packageOf(crateOf(file)))) nextMacroOpaque.add(crateOf(file));
       if (!/\b(path|include)/.test(read(file))) continue;
       if (UNRESOLVED_PATH.test(text(file))) nextOpaque.add(crateOf(file));
       for (const target of pathTargets(file, text(file), crateFiles.get(crateOf(file)) ?? [])) nextNamed.add(target);

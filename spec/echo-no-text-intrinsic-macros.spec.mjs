@@ -50,3 +50,19 @@ test('a macro that cannot load the gated file keeps both proofs', () => {
   });
   assert.deepEqual(scanEchoRevision(echo, revision).hits, []);
 });
+
+// #480 catalogue: an external macro is ruled out only at a version
+// `scripts/ci/echo-macro-catalogue.json` lists for the invoking package.
+test('a catalogued external macro keeps the proof only at a catalogued version', () => {
+  const lock = (version) => `version = 4\n\n[[package]]\nname = "anyhow"\nversion = "${version}"\n\n`
+    + '[[package]]\nname = "x"\nversion = "0.1.0"\ndependencies = [\n "anyhow",\n]\n';
+  const scanned = (version) => {
+    const { echo, revision } = fixture({
+      'Cargo.lock': lock(version), 'crates/x/Cargo.toml': '[package]\nname = "x"\n', 'crates/x/src/x.rs': 'pub fn rope() {}\n',
+      'crates/x/src/lib.rs': `${GENERIC}pub fn f() -> anyhow::Result<()> { anyhow::bail!("no") }\n#[cfg(test)]\nmod x;\n`,
+    });
+    return scanEchoRevision(echo, revision).hits.map((hit) => hit.file);
+  };
+  assert.deepEqual(scanned('1.0.103'), []);
+  assert.deepEqual(scanned('1.0.104'), ['crates/x/src/x.rs']);
+});

@@ -11,10 +11,13 @@
   change.
 
 - The `echo / no text intrinsic` scan no longer skips a gated test module
-  (`#[cfg(test)] mod x;` or a gated `#[path]`) when a production macro in a
-  parent module, such as `y::decl!(x);` from another crate, could declare it
-  (#480). Only standard macros that cannot declare a module are ruled out.
-  Echo `d1701c13` still reports 0 text names (410 files scanned, was 409).
+  (`#[cfg(test)] mod x;` or a gated `#[path]`) in a crate whose production
+  text invokes a macro that could declare it, such as `y::decl!(x);` from
+  another crate (#480). A macro is ruled out only as a standard macro, by its
+  in-tree `macro_rules!` body, or by an entry in
+  `scripts/ci/echo-macro-catalogue.json` (anyhow, serde_json, proptest,
+  wit-bindgen) checked against the exact locked version. Echo `d1701c13`
+  still reports 0 text names (409 files scanned).
 
 - The `echo / no text intrinsic` scan now proves a Rust file test-only when
   only a `#[path]` attribute declares it and no production text names it
