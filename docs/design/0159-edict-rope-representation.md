@@ -491,9 +491,11 @@ edge row, in arena order. A schedule with a row no edge row names, or with
 rows named out of that order, is refused as `ClosureInsufficient` at
 `closure-validation`.
 
-Decision (#473, ruled without counsel; codex re-review queued): enforce this
+Decision (#473, ruled without counsel; codex re-reviewed on #473, amended by
+#484): enforce this
 canonical order rather than validate every listed row independently. The
-version-1 contract already said every named row is validated, but the
+version-1 contract already said every named row is validated (it said
+nothing about row order), but the
 verification fold reached only rows edges name, so an unreferenced row
 escaped. Canonical order closes that with one comparison per edge row and a
 count check; a second fold over all rows would add a content-address pass per
