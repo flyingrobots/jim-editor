@@ -106,7 +106,7 @@ export function assertPromoted(echoRepository, echoCommit) {
       + 'the last promotion. Wait for the open promotion pull request (or its failure issue) to land in Echo, then '
       + 'relock to that promotion merge commit or a later current one.');
   }
-  throw new Error(`the promotion status of Echo ${echoCommit} failed (exit ${result.status}): ${result.stderr.trim()}`);
+  throw new Error(`the promotion status of Echo ${echoCommit} failed (exit ${result.status}): ${result.error?.message ?? result.stderr.trim()}`);
 }
 
 /** Binds the lawpack's compatibility and conformance digests to the oracle. */
