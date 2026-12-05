@@ -19,6 +19,7 @@ use warp_core::{NodeId, TypeId};
 // (native/jedit-echo-host/tests/support/replace_range_tick_harness.rs).
 const FRAME_STEPS: u64 = 1 << 29;
 const EFFECT_ALLOCATION_CEILING: u64 = 256 * 1024 * 1024;
+const MAX_RANGE_EDGES: u64 = 256;
 const SLOT_NODE: u8 = 0;
 const SLOT_RANGE: u8 = 3;
 
@@ -92,7 +93,7 @@ fn execute(case: &Json, package: &PackageUnderTest, withhold: Option<TypeId>) ->
         nodes: loaded.nodes,
         edges: loaded.edges,
         grants: grants(buffer_type, withhold),
-        max_edge_scans: 64,
+        max_edge_scans: MAX_RANGE_EDGES,
         input: typed_input,
     };
     Some(run(&runtime_case, package))

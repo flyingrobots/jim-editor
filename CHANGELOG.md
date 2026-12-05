@@ -10,7 +10,7 @@
   `Read(FootprintLawViolation)`. The harness now admits profiled packages:
   it takes the coordinate, authority and ceiling the package declares, sends
   the tariff and static bound as the semantic budget, and uses the Tick host
-  policy's frame limits.
+  policy's frame limits and range-edge cap (256).
 
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
   `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
