@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The edit-schedule builders refuse a plan past capacity instead of sending a
+  truncated schedule (#446). `rope::edit_schedule` and the reference TS
+  builder check capacity before admitting each expansion and return
+  `TooManyOccurrences` (more than 128) or `TooManyEdges` (more than 256), with
+  the total the plan would need. New capacity vectors hold both builders to an
+  exact-cap success and a one-over refusal over distinct and repeated
+  subtrees. The fixture case `cyclic-right-endpoint` is now refused by the
+  builder; its vector keeps the truncated input, so the operation's own
+  `ContentIdentityMismatch` refusal stays tested. No other vector byte
+  changes.
+
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
   `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
   compiler checkout in CI, the README and the roadmap planning guide name the
