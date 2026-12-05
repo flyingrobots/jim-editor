@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The schedule version-1 design record in DL-0159 now says first-reference
+  row order is a new acceptance constraint (#484): a row permutation version 1
+  accepted before #473 must be canonicalized before resubmission. The static
+  bound and U increase recorded for #473 is attributed to the combined
+  row-order and `bufferKey`-limit patch, not to either fix alone; the receipt
+  charges stay fixture-specific and the static byte bound is not peak RSS.
+
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
   `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
   compiler checkout in CI, the README and the roadmap planning guide name the
