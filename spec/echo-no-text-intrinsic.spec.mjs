@@ -463,3 +463,30 @@ test('a const-generic brace in a test-only signature does not end the item', () 
   // A comparison inside the body does not open generic arguments.
   assert.deepEqual(forbiddenNames('#[cfg(test)]\nfn t(a: u8, b: u8) -> bool { a<b }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
 });
+
+// #480: a macro from another crate leaves no `mod` text in the declaring
+// crate, so neither proof may skip a file such a macro could load.
+test('a macro invocation that could declare the module keeps a gated file scanned', () => {
+  const rope = 'pub fn rope() {}\n';
+  const cases = [
+    `${GENERIC}y::decl!(x);\n#[cfg(test)]\nmod x;\n`,
+    `${GENERIC}decl!(x);\n#[cfg(test)]\nmod x;\n`,
+    `${GENERIC}y::decl!(x);\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
+    `${GENERIC}y::decl! { x }\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
+  ];
+  for (const source of cases) {
+    const { echo, revision } = fixture({ 'crates/x/Cargo.toml': '', 'crates/x/src/lib.rs': source, 'crates/x/src/x.rs': rope });
+    assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/x.rs'], source);
+  }
+});
+
+test('standard macros that cannot declare a module keep both proofs', () => {
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': 'pub fn f() { assert_eq!(1, 1); println!("{}", vec![1].len()); }\n'
+      + '#[cfg(test)]\nmod x;\n#[cfg(test)]\n#[path = "y.rs"]\nmod t;\n',
+    'crates/x/src/x.rs': 'pub fn rope() {}\n',
+    'crates/x/src/y.rs': 'pub fn rope() {}\n',
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits, []);
+});
