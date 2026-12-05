@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The schema-2 row harness (`edict/replace-range/rope/runtime/`) derives its
+  read grants from the installed package's `key_declaration`, as Echo's Tick
+  does, instead of granting every rope edge type from the case list (#445).
+  Each case checks its grants against the declaration, and a negative case
+  withholds one range edge type the package reads and expects
+  `Read(FootprintLawViolation)`. The harness now admits profiled packages:
+  it takes the coordinate, authority and ceiling the package declares, sends
+  the tariff and static bound as the semantic budget, and uses the Tick host
+  policy's frame limits.
+
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
   `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
   compiler checkout in CI, the README and the roadmap planning guide name the

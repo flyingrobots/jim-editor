@@ -71,18 +71,17 @@ fn effect(mutation: &EffectMutation) -> Json {
     }
 }
 
-/// The frame's read grants for a case rooted at `buffer`, with `withhold`
-/// removed for the negative case.
-fn grants(buffer: NodeId, buffer_type: TypeId, edge_types: &[TypeId], withhold: Option<TypeId>) -> Grants {
-    Grants::Explicit {
-        edge_types: edge_types.iter().copied().filter(|ty| Some(*ty) != withhold).collect(),
-        typed_reads: vec![(buffer, buffer_type)],
-    }
+/// The frame's read grants, derived from the installed package's
+/// `key_declaration` as Echo's Tick derives them (jedit#445): the Buffer's
+/// type is the absent-node type, and `withhold` drops one declared range
+/// edge type for the negative case.
+fn grants(buffer_type: TypeId, withhold: Option<TypeId>) -> Grants {
+    Grants::Declared { absent_node_type: buffer_type, withhold }
 }
 
 /// The case's graph and input, run under its grants; `None` when it has no
 /// Buffer node to root the graph.
-fn execute(case: &Json, package: &PackageUnderTest, edge_types: &[TypeId], withhold: Option<TypeId>) -> Option<Observation> {
+fn execute(case: &Json, package: &PackageUnderTest, withhold: Option<TypeId>) -> Option<Observation> {
     let loaded = cases::load(&case.to_string());
     let typed_input = input(&loaded.input);
     let buffer = NodeId(cases::id(case["input"]["bufferId"].as_str().expect("bufferId")));
@@ -92,7 +91,7 @@ fn execute(case: &Json, package: &PackageUnderTest, edge_types: &[TypeId], withh
         root: buffer,
         nodes: loaded.nodes,
         edges: loaded.edges,
-        grants: grants(buffer, buffer_type, edge_types, withhold),
+        grants: grants(buffer_type, withhold),
         max_edge_scans: 64,
         input: typed_input,
     };
@@ -101,17 +100,17 @@ fn execute(case: &Json, package: &PackageUnderTest, edge_types: &[TypeId], withh
 
 /// The negative case (jedit#445): the first committing case, rerun with one
 /// edge type it read withheld from its grants, must refuse as Tick does.
-fn withheld_grant_refuses(all: &[Json], package: &PackageUnderTest, edge_types: &[TypeId]) {
+fn withheld_grant_refuses(all: &[Json], package: &PackageUnderTest) {
     let (case, withheld) = all
         .iter()
         .find_map(|case| {
-            let observation = execute(case, package, edge_types, None)?;
+            let observation = execute(case, package, None)?;
             observation.output.as_ref().ok()?;
             let read = observation.reads.iter().find(|(class, _, _)| *class == SLOT_RANGE)?.2;
             Some((case, TypeId(read)))
         })
         .expect("a committing case that reads an outgoing range");
-    let refused = execute(case, package, edge_types, Some(withheld)).expect("executed");
+    let refused = execute(case, package, Some(withheld)).expect("executed");
     assert_eq!(
         refused.output.as_ref().map(|_| ()).map_err(|error| format!("{error:?}")),
         Err("Read(FootprintLawViolation)".to_owned()),
@@ -122,8 +121,8 @@ fn withheld_grant_refuses(all: &[Json], package: &PackageUnderTest, edge_types: 
     println!("JEDIT_ROPE_WITHHELD_GRANT_REFUSED {} {}", case["id"], hex32(&withheld.0));
 }
 
-fn observe(case: &Json, package: &PackageUnderTest, edge_types: &[TypeId]) -> Json {
-    let Some(observation) = execute(case, package, edge_types, None) else {
+fn observe(case: &Json, package: &PackageUnderTest) -> Json {
+    let Some(observation) = execute(case, package, None) else {
         // A missing Buffer is decided by the program's own read; root the graph elsewhere.
         return json!({ "id": case["id"], "executed": false, "reason": "no Buffer node to root the case" });
     };
@@ -219,14 +218,8 @@ fn every_runtime_case_runs_against_the_locked_package() {
         },
     };
     let all: Vec<Json> = serde_json::from_str(&fs::read_to_string(cases_path).expect("cases")).expect("cases json");
-    let edge_types: Vec<TypeId> = all[0]["edgeTypeIds"]
-        .as_array()
-        .expect("edge type ids")
-        .iter()
-        .map(|id| TypeId(cases::id(id.as_str().expect("edge type id"))))
-        .collect();
-    let observations: Vec<Json> = all.iter().map(|case| observe(case, &package, &edge_types)).collect();
-    withheld_grant_refuses(&all, &package, &edge_types);
+    let observations: Vec<Json> = all.iter().map(|case| observe(case, &package)).collect();
+    withheld_grant_refuses(&all, &package);
     fs::write(out, serde_json::to_string_pretty(&observations).expect("observations")).expect("write");
     println!("JEDIT_ROPE_ROWS_OBSERVED {}", observations.len());
 }

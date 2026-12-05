@@ -226,7 +226,16 @@ runs `rope/runtime/rows.rs` against a locked ReplaceRange package on
 `EffectPackageHost`, and judges each observation under the #296 read-set
 ruling. It reports retained passing out of 40 and the gap for each row. The
 Rust target is `#[ignore]`d and runs only through this script, because it
-needs a package that Echo admits (echo#1025). The runner observes outputs,
+needs a package that Echo admits (echo#1025). Its read grants come from the
+installed package's `key_declaration`, as Echo's Tick derives them (#445):
+the range edge types of the read `outgoingRange` keys and the node aperture
+of the full node keys, selected for each case's input. It checks those
+grants against the declaration on every case, and reruns the first
+committing case with one range edge type it read withheld, which must refuse
+with `Read(FootprintLawViolation)`, the refusal Tick reports. The invocation
+carries the package's declared coordinate, authority, ceiling and, for a
+profiled package, its tariff and static bound as the semantic budget. The
+runner observes outputs,
 effects, the witnessed read set and derivation. It does not yet observe the
 text after an edit, reachability or the committed write set: those need a
 committed Tick.
