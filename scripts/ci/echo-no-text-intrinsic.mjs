@@ -368,18 +368,19 @@ function stripLiterals(text) {
 
 // The crates whose macros can shadow the standard prelude in `text`: each
 // path root of a `use` item with a glob (`use a::*`, `use {std::fmt, a::*}`),
-// and each `#[macro_use] extern crate`. A glob inside a group is attributed to
+// and each `extern crate` (any form of `#[macro_use]` on it can bring its
+// macros in, so every one counts). A glob inside a group is attributed to
 // every root the group names, which over-approximates.
 function globRoots(text) {
   const roots = [];
-  for (const [item] of text.matchAll(/\buse\s[^;]*;/g)) {
+  for (const [item] of text.matchAll(/\buse\b[^;]*;/g)) {
     if (!item.includes('*')) continue;
-    const body = item.replace(/^use\s+(?:::)?/, '');
+    const body = item.replace(/^use\s*(?:::)?\s*/, '');
     const top = /^([A-Za-z_][A-Za-z0-9_]*)\s*::/.exec(body);
     if (top !== null) roots.push(top[1]);
     else for (const [, root] of body.matchAll(/(?:^|[{,]\s*)(?:::)?([A-Za-z_][A-Za-z0-9_]*)\s*::/g)) roots.push(root);
   }
-  for (const [, root] of text.matchAll(/#\s*\[\s*macro_use\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?extern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)/g)) roots.push(root);
+  for (const [, root] of text.matchAll(/\bextern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)/g)) roots.push(root);
   return roots;
 }
 
