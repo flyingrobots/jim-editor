@@ -12,7 +12,7 @@
 // manages, so a failed relock leaves the tree as it found it.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decode } from 'cbor-x';
@@ -84,6 +84,29 @@ export function withGitRev(manifest, gitUrl, rev) {
 export function gitDependencyNames(manifest, gitUrl) {
   const pattern = new RegExp(`^([A-Za-z0-9_-]+) = \\{ git = "${escapeRegExp(gitUrl)}"`, 'gm');
   return [...manifest.matchAll(pattern)].map((match) => match[1]);
+}
+
+const PROMOTION_STATUS = path.join('scripts', 'component-promotion-status.sh');
+const PROMOTION_PENDING = 3;
+
+/**
+ * Refuses an Echo revision whose provider components are not promoted for its
+ * own sources (#472, echo#1336). Echo's status script (echo#1338) prints
+ * `current` (exit 0) or `pending` (exit 3); anything else is an error, and an
+ * Echo too old to carry the script cannot prove its components either.
+ */
+export function assertPromoted(echoRepository, echoCommit) {
+  if (!existsSync(path.join(echoRepository, PROMOTION_STATUS))) {
+    throw new Error(`Echo ${echoCommit} has no ${PROMOTION_STATUS} (echo#1338); relock to a revision that has it`);
+  }
+  const result = spawnSync('bash', [PROMOTION_STATUS, echoCommit], { cwd: echoRepository, encoding: 'utf8' });
+  if (result.status === 0 && result.stdout.trim() === 'current') return;
+  if (result.status === PROMOTION_PENDING) {
+    throw new Error(`Echo ${echoCommit} has unpromoted provider components: its component inputs changed after `
+      + 'the last promotion. Wait for the open promotion pull request (or its failure issue) to land in Echo, then '
+      + 'relock to that promotion merge commit or a later current one.');
+  }
+  throw new Error(`the promotion status of Echo ${echoCommit} failed (exit ${result.status}): ${result.stderr.trim()}`);
 }
 
 /** Binds the lawpack's compatibility and conformance digests to the oracle. */
@@ -290,6 +313,7 @@ function main(argv) {
   const { echoRepository, edictRepository } = parseArguments(argv);
   const echoCommit = cleanCommit(echoRepository, 'Echo');
   const edictCommit = cleanCommit(edictRepository, 'Edict');
+  assertPromoted(echoRepository, echoCommit);
   restoringOnFailure(PROJECT_ROOT, MANAGED_PATHS, () =>
     relock({ echoRepository, edictRepository, echoCommit, edictCommit }));
   process.stdout.write(`Jedit now builds against Echo ${echoCommit} and Edict ${edictCommit}.\n`);
