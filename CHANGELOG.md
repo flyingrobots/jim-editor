@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The edit-schedule builders refuse a plan past capacity instead of sending a
+  truncated schedule (#446). `rope::edit_schedule` and the reference TS
+  builder check capacity before admitting each expansion and return
+  `TooManyOccurrences` (more than 128) or `TooManyEdges` (more than 256), with
+  the total the plan would need. New capacity vectors hold both builders to an
+  exact-cap success and a one-over refusal over distinct and repeated
+  subtrees. The fixture case `cyclic-right-endpoint` is now refused by the
+  builder; its vector keeps the truncated input, so the operation's own
+  `ContentIdentityMismatch` refusal stays tested. No other vector byte
+  changes.
+
 - The schema-2 row harness (`edict/replace-range/rope/runtime/`) derives its
   read grants from the installed package's `key_declaration`, as Echo's Tick
   does, instead of granting every rope edge type from the case list (#445).

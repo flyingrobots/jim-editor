@@ -159,15 +159,39 @@ function select(g: Guide, slot: bigint, child: Claim): { expand: boolean; guide:
   return { expand: fits && child.branch && wanted(parentMode, slot), guide: { ...g, lo, hi, mode } };
 }
 
+/** Why no schedule could be built; `count` is the total the plan would need. */
+export class ScheduleError extends Error {
+  readonly kind: 'TooManyRows' | 'TooManyEdges' | 'TooManyOccurrences';
+  readonly count: number;
+  constructor(kind: 'TooManyRows' | 'TooManyEdges' | 'TooManyOccurrences', count: number) {
+    const [noun, cap] = kind === 'TooManyRows' ? ['rows', MAX_NODES]
+      : kind === 'TooManyEdges' ? ['edges', MAX_EDGES] : ['occurrences', MAX_OCCURRENCES];
+    super(`schedule names ${count} ${noun}, more than ${cap}`);
+    this.kind = kind;
+    this.count = count;
+    this.name = 'ScheduleError';
+  }
+}
+
+/**
+ * Admit one expansion (an occurrence and its `children` edges) over a
+ * schedule that already holds `occurrences` and `edges`, or refuse it. A
+ * plan that needs more is refused, never sent truncated (#446).
+ */
+export function admitExpansion(occurrences: number, edges: number, children: number): void {
+  if (occurrences + 1 > MAX_OCCURRENCES) throw new ScheduleError('TooManyOccurrences', occurrences + 1);
+  if (edges + children > MAX_EDGES) throw new ScheduleError('TooManyEdges', edges + children);
+}
+
 /** The version-1 schedule for one invocation over one basis graph. */
 //
 // The range expansion is skipped when the witness lies in a boundary leaf
 // (#432 item 2). `expandRange: true` forces
 // it and `false` forbids it. Jim sends neither; negative cases use them to
 // build the retired expanded schedule and to drop the range without a witness
-// (#432 follow-up F-2).
+// (#432 follow-up F-2). `truncate` is described at its use.
 export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
-  options: { expandRange?: boolean; stats?: { witnessNodes: number }; consumed?: boolean } = {}): Schedule {
+  options: { expandRange?: boolean; stats?: { witnessNodes: number }; consumed?: boolean; truncate?: boolean } = {}): Schedule {
   const view = new View(graph, ids);
   const start = BigInt(invocation.startByte);
   const end = BigInt(invocation.endByte);
@@ -225,19 +249,29 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
     edges.push({ from: 0, node: rowOf(root), slot: 0 });
     queue.push({ id: root, ...decide('', decided) });
   }
-  for (let p = 0; p < queue.length && edges.length < MAX_EDGES; p += 1) {
+  for (let p = 0; p < queue.length; p += 1) {
     const { id, guide, expand, path } = queue[p]!;
-    if (!expand || occurrences.length >= MAX_OCCURRENCES) continue;
+    if (!expand) continue;
+    // `truncate` keeps the pre-#446 builder, which skipped expansions past
+    // the occurrence cap and stopped at the edge cap: a negative case uses it to show the operation
+    // still refuses the incomplete schedule a careless host would send.
+    if (options.truncate && edges.length >= MAX_EDGES) break;
+    if (options.truncate && occurrences.length >= MAX_OCCURRENCES) continue;
+    const children = ([[LEFT_SLOT, ids.left], [RIGHT_SLOT, ids.right]] as const)
+      .flatMap(([slot, edgeType]) => {
+        const child = view.child(id, edgeType);
+        return child === undefined ? [] : [[slot, child] as const];
+      });
+    // Capacity is checked before the expansion is admitted (#446).
+    admitExpansion(occurrences.length, edges.length, children.length);
     const k = occurrences.length;
     occurrences.push({ edge: p, node: rowOf(id) });
-    for (const [slot, edgeType] of [[LEFT_SLOT, ids.left], [RIGHT_SLOT, ids.right]] as const) {
-      const child = view.child(id, edgeType);
-      if (child === undefined) continue;
+    for (const [slot, child] of children) {
       edges.push({ from: k, node: rowOf(child), slot: Number(slot) });
       queue.push({ id: child, ...decide(path + (slot === LEFT_SLOT ? 'L' : 'R'), select(guide, slot, view.claim(child))) });
     }
   }
-  if (nodes.length > MAX_NODES) throw new Error(`schedule names ${nodes.length} rows, more than ${MAX_NODES}`);
+  if (nodes.length > MAX_NODES) throw new ScheduleError('TooManyRows', nodes.length);
 
   return { version: SCHEDULE_VERSION, nodes, edges, occurrences, witness };
 }

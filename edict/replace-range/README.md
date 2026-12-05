@@ -129,6 +129,19 @@ flat-text source above. They are not yet part of the locked package chain.
   (`contracts/jedit/acceptance/replace-range-schema-2/edit-schedule-v1.vectors.json`)
   byte for byte on every fixture case. The host still edits its schema-1
   rope natively, so nothing calls this builder in production yet.
+  Both builders check capacity before each expansion: a plan that needs more
+  than 128 occurrences or 256 edges is refused with `TooManyOccurrences` or
+  `TooManyEdges` (#446), never sent truncated. The capacity vectors
+  (`edit-schedule-v1.cap-vectors.json`, from
+  `tests/edit-schedule-cap-vectors.mjs`) hold both builders to an exact-cap
+  success and a one-over refusal, over distinct and repeated subtrees. The
+  head occurrence carries only the root edge and each later one at most two,
+  so 128 occurrences need at most 255 edges: `TooManyEdges` cannot fire
+  before `TooManyOccurrences` today. It guards a future cap change, and the
+  admission helpers' unit tests pin its exact-cap and one-over cases. The
+  fixture case `cyclic-right-endpoint` is refused this way; its vector keeps
+  the truncated input a careless host would send, so the operation's own
+  refusal stays tested.
 - The equal-length witness: the schedule may name an offset in
   [start, end) whose basis byte differs from the replacement's. If that
   byte, read from a scheduled leaf, does differ, the edit is not a no-op and

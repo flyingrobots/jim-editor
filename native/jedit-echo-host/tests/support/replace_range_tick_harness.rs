@@ -8,7 +8,7 @@ use echo_edict_canonical::{
     decode_canonical_cbor_v1 as decode, encode_canonical_cbor_v1 as encode, CanonicalValueV1 as V,
 };
 use jedit_echo_host::rope::edit_schedule::{
-    edit_schedule, encode_input, ScheduleEdit, ScheduleTypes,
+    edit_schedule, encode_input, ScheduleEdit, ScheduleError, ScheduleTypes,
 };
 use serde_json::Value;
 use warp_core::{
@@ -25,6 +25,10 @@ type Hash = [u8; 32];
 const FIXTURES: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../contracts/jedit/acceptance/replace-range-schema-2/replace-range-schema-2.fixtures.json"
+));
+const SCHEDULE_VECTORS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../contracts/jedit/acceptance/replace-range-schema-2/edit-schedule-v1.vectors.json"
 ));
 const PACKAGE: &[u8] =
     include_bytes!("../fixtures/replace-range-candidate/executable-operation-package.cbor");
@@ -260,14 +264,48 @@ impl Case {
             end_byte: edit.end,
             replacement: &edit.replacement,
         };
-        let schedule = time(label, "schedule-build", || {
-            edit_schedule(graph, self.schedule_types(), &edit).expect("schedule")
+        let built = time(label, "schedule-build", || {
+            edit_schedule(graph, self.schedule_types(), &edit)
         });
+        let schedule = match built {
+            Ok(schedule) => schedule,
+            // Jim refuses a plan past capacity (#446). The operation's own
+            // refusal of the truncated schedule a careless host would send
+            // stays tested: submit the committed vector, which records the
+            // same refusal, for the fixture's own edit only.
+            Err(error) => return self.refused_input(label, &edit, &error),
+        };
         let input = time(label, "input-encoding", || {
             encode_input(graph.warp_id(), &edit, &schedule)
         });
         println!("INPUT {label} {} bytes", input.len());
         input
+    }
+
+    /// The truncated input the reference builder commits for a fixture
+    /// case Jim's builder refuses with `error`.
+    fn refused_input(&self, label: &str, edit: &ScheduleEdit<'_>, error: &ScheduleError) -> Vec<u8> {
+        let vectors: Value = serde_json::from_str(SCHEDULE_VECTORS).unwrap();
+        let vector = vectors["vectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["id"] == self.case["id"])
+            .unwrap_or_else(|| panic!("{label}: schedule refused ({error}) and no vector"));
+        let kind = match error {
+            ScheduleError::TooManyRows(_) => "TooManyRows",
+            ScheduleError::TooManyEdges(_) => "TooManyEdges",
+            ScheduleError::TooManyOccurrences(_) => "TooManyOccurrences",
+        };
+        assert_eq!(vector["builderError"].as_str(), Some(kind), "{label}: {error}");
+        let own = self.edit();
+        assert_eq!(
+            (edit.basis_head_id, edit.start_byte, edit.end_byte, edit.replacement),
+            (own.basis_head, own.start, own.end, own.replacement.as_slice()),
+            "{label}: only the fixture's own edit has a vector"
+        );
+        println!("SCHEDULE {label} refused: {error}; submitting the committed truncated input");
+        hex::decode(vector["inputHex"].as_str().unwrap()).unwrap()
     }
 
     /// The single target of `from`'s edge of type `kind`, if any.
