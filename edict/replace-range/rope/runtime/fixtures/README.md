@@ -8,7 +8,7 @@ runs it to prove the admission, invocation, frame and derivation path before
 a ReplaceRange package is admitted.
 
 `basis-read-executable-operation-package.hex` is the public build of
-`rope/probe/BasisRead.edict` (Amblicit `8d5b02b1`, Echo main `0d1f74a0`'s
+`rope/probe/BasisRead.edict` (Ambyte `8d5b02b1`, Echo main `0d1f74a0`'s
 provider package), identity
 `130226c227600e0f61ead413d65bdea7bcbc43b3efe153d05f8c4644c8fb00c7`.
 `middle-ascii-insert.case.json` is that row's runtime case, written by
