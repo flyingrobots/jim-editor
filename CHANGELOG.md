@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `npm run web:bundle` builds the browser bundle that Wesley vendors as
+  `site/jim-web.js` from pinned inputs: the Jim commit, `package-lock.json` and
+  an exact `esbuild` devDependency (0.28.1). It prints the bundle's SHA-256;
+  repeated builds are byte-identical. See `docs/browser-bundle.md` (#442).
+
 - Jim changes one atom through Echo's `tick_once`. `native/jedit-echo-host`
   gains `atom_write` and the `jim-atom-write` binary: Echo's fixed
   compare-and-set operation is submitted as a WAL-acknowledged Action,

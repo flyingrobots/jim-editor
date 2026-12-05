@@ -87,6 +87,7 @@ Start here:
 - `docs/design/echo-identity-doctrine.md` — canonical Echo identity, scope, and transport doctrine.
 - `docs/method/` — process, roadmap, documentation, CI, and proof policy.
 - `docs/jedit-echo-end-to-end.md` — the current jedit-plus-Echo proof path.
+- `docs/browser-bundle.md` — building the browser bundle Wesley vendors, from pinned inputs.
 
 Inside the editor, the command surface continues to grow. The roadmap is not “become all of Vim and then add lore.” The roadmap is accountable editing through a product loop with teeth: explain, preview, admit, recover.
 
