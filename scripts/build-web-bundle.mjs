@@ -11,7 +11,11 @@ import { dirname, resolve } from 'node:path';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const at = args.indexOf('--outfile');
-const outfile = resolve(at >= 0 && args[at + 1] ? args[at + 1] : resolve(root, 'dist/web/jim-web.js'));
+if (at >= 0 && !args[at + 1]) {
+  console.error('--outfile needs a path');
+  process.exit(2);
+}
+const outfile = resolve(at >= 0 ? args[at + 1] : resolve(root, 'dist/web/jim-web.js'));
 
 const pinned = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).devDependencies.esbuild;
 if (version !== pinned) {

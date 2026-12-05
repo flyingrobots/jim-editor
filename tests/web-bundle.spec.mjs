@@ -27,6 +27,10 @@ describe('browser bundle build', () => {
     assert.equal(pkg.scripts['web:bundle'], 'node scripts/build-web-bundle.mjs');
   });
 
+  it('rejects --outfile without a path', () => {
+    assert.throws(() => execFileSync(process.execPath, [script.pathname, '--outfile'], { stdio: 'pipe' }));
+  });
+
   it('produces byte-identical bundles on repeated builds', () => {
     assert.equal(build(), build());
   });
