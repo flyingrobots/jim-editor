@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The schedule version-1 design record in DL-0159 now says first-reference
+  row order is a new acceptance constraint (#484): a row permutation version 1
+  accepted before #473 must be canonicalized before resubmission. The static
+  bound and U increase recorded for #473 is attributed to the combined
+  row-order and `bufferKey`-limit patch, not to either fix alone; the receipt
+  charges stay fixture-specific and the static byte bound is not peak RSS.
+
 - DL-0159 states the oversize-replacement refusal as two layers (#482): the
   published fixtures keep the model outcome `ResourceLimitExceeded` at
   `envelope`, while the pinned executable returns
