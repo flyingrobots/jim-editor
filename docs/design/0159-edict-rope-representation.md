@@ -377,19 +377,32 @@ bytes (`equal-content-new-leaves`, `constructor-8193-bytes`,
 retained 40 rows are unchanged.
 
 **Input-decode boundary (#462 ruling, 2026-12-04, without counsel; codex
-re-review queued).** The executable operation carries the replacement limit in
+re-reviewed on #462, amended by #482).** The executable operation carries the replacement limit in
 its input type: `type Replacement = Bytes<max=4201>` in
 `rope/src/Build.edict`. Echo decodes the invocation input before any program
 code runs, so a replacement above 4,201 bytes is refused there as
 `BoundedRead(Evaluation(InvalidInput))`, with nothing read past the input and
 nothing written. That refusal is the envelope's executable boundary, earlier
-than the authored check order, like Echo admission; it is not a separate
-failure class. The fixtures keep the specified outcome
-(`ResourceLimitExceeded` at `envelope`), which is what the specification model
-and any program that decodes larger inputs must report. The Tick row runner
-accepts the decode refusal in its place for exactly those rows: a
-`ResourceLimitExceeded`/`envelope` row whose replacement exceeds the type's
-bound. Consequence: an over-envelope replacement is refused at decode ahead
+than the authored check order, like Echo admission.
+
+The oversize refusal therefore has two layers (corrected after codex
+re-review, #482):
+
+- **Model layer.** The published fixtures keep the specified outcome,
+  `ResourceLimitExceeded` at `envelope`. The specification model, and any
+  program that decodes larger inputs, must report it.
+- **Executable layer.** The pinned executable returns
+  `BoundedRead(Evaluation(InvalidInput))` from input decode, with no authored
+  payload: no `jedit.text@2` obstruction code and no deciding check.
+
+Callers of the pinned executable observe the executable layer, and they can
+tell it apart from an authored `ResourceLimitExceeded`. The fixture bytes do
+not change. The Tick row runner accepts the decode refusal in place of the
+model outcome for exactly those rows: a `ResourceLimitExceeded`/`envelope` row
+whose replacement exceeds the type's bound, with the store, state root and WAL
+recovery checked unchanged.
+
+Consequence: an over-envelope replacement is refused at decode ahead
 of every check before `envelope` (Buffer presence and decode, basis, range
 order, replacement validity), so a stale basis or non-UTF-8 bytes are not
 reported; the precedence order below applies to inputs that decode.

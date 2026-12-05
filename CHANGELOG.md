@@ -9,6 +9,14 @@
   row-order and `bufferKey`-limit patch, not to either fix alone; the receipt
   charges stay fixture-specific and the static byte bound is not peak RSS.
 
+- DL-0159 states the oversize-replacement refusal as two layers (#482): the
+  published fixtures keep the model outcome `ResourceLimitExceeded` at
+  `envelope`, while the pinned executable returns
+  `BoundedRead(Evaluation(InvalidInput))` with no authored payload, which is
+  what callers observe. It replaces the claim that the decode refusal is not
+  a separate failure class. Fixture bytes and the Tick assertion are
+  unchanged.
+
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
   `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
   compiler checkout in CI, the README and the roadmap planning guide name the
