@@ -44,7 +44,7 @@ test('a macro anywhere in the crate keeps a gated file scanned unless its defini
 test('a macro that cannot load the gated file keeps both proofs', () => {
   const { echo, revision } = fixture({
     'crates/x/Cargo.toml': '', 'crates/x/src/x.rs': 'pub fn rope() {}\n', 'crates/x/src/y.rs': 'pub fn rope() {}\n',
-    'crates/h/Cargo.toml': '', 'crates/h/src/lib.rs': 'macro_rules! ok { ($e:expr) => { let _ = $e; } }\nmacro_rules! two { () => { ok!(2) } }\n',
+    'crates/h/Cargo.toml': '[package]\nname = "h"\n', 'crates/h/src/lib.rs': 'macro_rules! ok { ($e:expr) => { let _ = $e; } }\nmacro_rules! two { () => { ok!(2) } }\n',
     'crates/x/src/lib.rs': 'pub fn f() { assert_eq!(1, 1); println!("{}", vec![1].len()); h::two!(); }\n'
       + '#[cfg(test)]\nmod x;\n#[cfg(test)]\n#[path = "y.rs"]\nmod t;\n',
   });
@@ -91,4 +91,19 @@ test('an external or shadowing macro is not vouched for by an Echo definition of
   const lock = 'version = 4\n\n[[package]]\nname = "anyhow"\nversion = "1.0.103"\n\n'
     + '[[package]]\nname = "x"\nversion = "0.1.0"\ndependencies = [\n "other",\n]\n';
   assert.deepEqual(kept('pub fn f() { anyhow::bail!("no") }', { 'Cargo.lock': lock }), scanned);
+});
+
+test('a literal invokes no macro, and a macro re-exported through use super resolves in the parent', () => {
+  const lock = 'version = 4\n\n[[package]]\nname = "anyhow"\nversion = "1.0.103"\n\n'
+    + '[[package]]\nname = "x"\nversion = "0.1.0"\ndependencies = [\n "anyhow",\n]\n';
+  const kept = (lib, a) => {
+    const { echo, revision } = fixture({
+      'Cargo.lock': lock, 'crates/x/Cargo.toml': '[package]\nname = "x"\n', 'crates/x/src/x.rs': 'pub fn rope() {}\n',
+      'crates/x/src/lib.rs': `${GENERIC}${lib}\nmod a;\n#[cfg(test)]\nmod x;\n`, 'crates/x/src/a.rs': a,
+    });
+    return scanEchoRevision(echo, revision).hits.map((hit) => hit.file);
+  };
+  assert.deepEqual(kept('pub const S: &str = "#[ext::m] ext::m!()";', ''), []);
+  assert.deepEqual(kept('use anyhow::bail;', 'use super::bail;\npub fn f() -> anyhow::Result<()> { bail!("no") }\n'), []);
+  assert.deepEqual(kept('', 'use super::bail;\npub fn f() -> anyhow::Result<()> { bail!("no") }\n'), ['crates/x/src/x.rs']);
 });

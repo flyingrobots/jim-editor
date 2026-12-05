@@ -16,8 +16,10 @@
   another crate (#480). A macro is ruled out only as a standard macro, by its
   in-tree `macro_rules!` body, or by an entry in
   `scripts/ci/echo-macro-catalogue.json` (anyhow, serde_json, proptest,
-  wit-bindgen) checked against the exact locked version. Echo `d1701c13`
-  still reports 0 text names (409 files scanned).
+  wit-bindgen, thiserror, serde, clap, bytemuck, wasm-bindgen, quote)
+  checked against the exact version the invoking package locks. Attribute
+  and derive macros count. Echo `d1701c13` still reports 0 text names (413
+  files scanned).
 
 - The `echo / no text intrinsic` scan now proves a Rust file test-only when
   only a `#[path]` attribute declares it and no production text names it
