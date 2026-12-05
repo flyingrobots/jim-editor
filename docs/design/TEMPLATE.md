@@ -2,7 +2,7 @@
 title: "<LEGEND>-<ID> - <Short Title>"
 legend: "<DX|DF|RE|LX|WF|DL|HT>"
 lane: "design"
-issue: "https://github.com/flyingrobots/jedit/issues/<number>"
+issue: "https://github.com/flyingrobots/jim-editor/issues/<number>"
 status: "draft|active|landed"
 owners:
   - "@flyingrobots"
@@ -14,7 +14,7 @@ updated: "YYYY-MM-DD"
 
 ## Linked Issue
 
-- https://github.com/flyingrobots/jedit/issues/<number>
+- https://github.com/flyingrobots/jim-editor/issues/<number>
 
 ## Decision Summary
 
@@ -379,4 +379,4 @@ What remains open:
 
 PR:
 
-- https://github.com/flyingrobots/jedit/pull/<number>
+- https://github.com/flyingrobots/jim-editor/pull/<number>
