@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { MACRO_CATALOGUE, catalogueResolver } from './echo-macro-catalogue.mjs';
-import { macroDefinitions, mayDeclareModules, moduleMacroResolver } from './echo-macro-resolver.mjs';
+import { externalReexports, macroDefinitions, mayDeclareModules, moduleMacroResolver } from './echo-macro-resolver.mjs';
 
 export { catalogueResolver, macroDefinitions, mayDeclareModules, moduleMacroResolver };
 
@@ -432,7 +432,9 @@ export function scanEchoRevision(echoRepository, revision) {
     }
     return scope;
   };
-  const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? ''), workspace);
+  const isLocal = (root) => ['crate', 'self', 'super', '$crate'].includes(root) || workspace.has(root);
+  const reexports = new Set(rust.filter(byPath).flatMap((file) => [...externalReexports(text(file), isLocal)]));
+  const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? ''), workspace, reexports);
   let named = new Set();
   let opaque = new Set();
   let macroOpaque = new Set();

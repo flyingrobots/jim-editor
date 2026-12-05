@@ -23,11 +23,13 @@ const STD_ROOTS = ['std', 'core', 'alloc'];
 const LOCAL_ROOTS = ['crate', 'self', 'super', '$crate'];
 // Keywords before a unary `!` (`return !(x)`) are not macro names.
 const KEYWORDS = new Set(['as', 'break', 'else', 'if', 'in', 'let', 'match', 'move', 'mut', 'return', 'while', 'yield']);
-const MACRO_CALL = /((?:\$?[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*)(?:r#)?([A-Za-z_][A-Za-z0-9_]*)\s*!\s*[([{]/g;
+// Rust identifiers are Unicode (`δ!`), so names use XID classes (#489).
+const MACRO_CALL = /((?:\$?[\p{XID_Start}_]\p{XID_Continue}*\s*::\s*)*)(?:r#)?([\p{XID_Start}_]\p{XID_Continue}*)\s*!\s*[([{]/gu;
 const ATTRIBUTE = /#\s*!?\s*\[/g;
-const ATTRIBUTE_PATH = /^\s*((?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*)([A-Za-z_][A-Za-z0-9_]*)/;
+const ATTRIBUTE_PATH = /^\s*((?:[\p{XID_Start}_]\p{XID_Continue}*\s*::\s*)*)([\p{XID_Start}_]\p{XID_Continue}*)/u;
+const IDENTIFIER_CHARACTER = /[\p{XID_Continue}$]/u;
 
-const DEFINITION = /\bmacro_rules\s*!\s*(?:r#)?([A-Za-z_][A-Za-z0-9_]*)\s*[([{]/g;
+const DEFINITION = /\bmacro_rules\s*!\s*(?:r#)?([\p{XID_Start}_]\p{XID_Continue}*)\s*[([{]/gu;
 const CLOSE = { '(': ')', '[': ']', '{': '}' };
 // Text a macro body can emit that declares or loads a module.
 const LOADS_MODULE = /\bmod\b|#\s*!?\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\b|\binclude\s*!/;
@@ -58,8 +60,13 @@ function topLevelItems(text) {
   return items.filter((item) => item.trim() !== '');
 }
 
-/** The `macro_rules!` definitions in `text` as [name, body, start, end] (#480). */
-export function macroDefinitions(text) {
+/**
+ * The `macro_rules!` definitions in `text`, with literal contents removed
+ * first (a string cannot open a definition, #489), as [name, body, start,
+ * end]; offsets index `stripLiterals(text)`.
+ */
+export function macroDefinitions(source) {
+  const text = stripLiterals(source);
   const found = [];
   for (const match of text.matchAll(DEFINITION)) {
     const open = match.index + match[0].length - 1;
@@ -89,16 +96,17 @@ function attributeMacros(content) {
 
 // The macros `text` invokes: { root, name, kind } (`root` is the path's first
 // segment, '' when bare; kind is bang, attribute or derive), or null for one
-// named by a metavariable.
+// named by a metavariable. A bang call also carries its argument text.
 function invokedMacros(text) {
   const calls = [];
   for (const match of text.matchAll(MACRO_CALL)) {
     const before = text[match.index - 1];
     if (before === '$' && match[1] === '') { calls.push(null); continue; }
-    if (before !== undefined && /[A-Za-z0-9_$]/.test(before)) continue;
+    if (before !== undefined && IDENTIFIER_CHARACTER.test(before)) continue;
     const [, qualifier, name] = match;
     if ((qualifier === '' && KEYWORDS.has(name)) || name === 'macro_rules') continue;
-    calls.push(call(qualifier.replace(/\s/g, ''), name, 'bang'));
+    const open = match.index + match[0].length - 1;
+    calls.push({ ...call(qualifier.replace(/\s/g, ''), name, 'bang'), args: text.slice(open + 1, groupEnd(text, open) - 1) });
   }
   for (const match of text.matchAll(ATTRIBUTE)) {
     const open = match.index + match[0].length - 1;
@@ -131,7 +139,6 @@ function globRoots(text) {
   return roots;
 }
 
-
 /**
  * A resolver telling whether a macro call could expand to a module
  * declaration, given the invoking text and package (#480):
@@ -144,8 +151,10 @@ function globRoots(text) {
  *   that can, to `MACRO_DEPTH` levels;
  * - any other macro can, unless `catalogued(call, text, package)`.
  * Definitions are keyed by name, so same-name Echo macros are judged together.
+ * `reexports` holds the names (or '*' for a glob) any `pub use` in the tree
+ * takes from another crate.
  */
-export function moduleMacroResolver(definitions, catalogued = () => false, workspace = new Set()) {
+export function moduleMacroResolver(definitions, catalogued = () => false, workspace = new Set(), reexports = new Set()) {
   const memo = new Map();
   const local = (root) => LOCAL_ROOTS.includes(root) || workspace.has(root);
   // A body's paths resolve where it expands, so the invoking package's
@@ -164,36 +173,65 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
   const judge = (callee, text, user, depth) => {
     if (callee === null) return true;
     if (callee.kind === 'attribute' && (callee.root === '' ? BUILTIN_ATTRIBUTES.has(callee.name) : TOOL_ROOTS.has(callee.root))) return false;
-    if (callee.kind === 'derive' && BUILTIN_DERIVES.has(callee.name) && ['', ...STD_ROOTS].includes(callee.root)) return false;
+    // A glob import from another crate can shadow a standard macro or derive
+    // name, and an Echo definition elsewhere in the tree (#489).
+    const shadowing = () => globRoots(text).some((root) => !STD_ROOTS.includes(root) && !local(root)
+      && !catalogued({ root, name: callee.name, kind: 'glob' }, text, user));
+    // A built-in derive name counts only when no `use` or glob can rebind it
+    // to another derive (#489): each `use` naming it must come from the
+    // standard library, or from this workspace when no `pub use` in the tree
+    // re-exports that name (or a glob) from another crate.
+    const rebinds = (item) => {
+      const root = /^use\s*(?:::)?\s*([A-Za-z_][A-Za-z0-9_]*)\s*::/.exec(item)?.[1];
+      return root === undefined || !(STD_ROOTS.includes(root) || (local(root) && !reexports.has(callee.name) && !reexports.has('*')));
+    };
+    if (callee.kind === 'derive' && BUILTIN_DERIVES.has(callee.name) && (STD_ROOTS.includes(callee.root)
+      || (callee.root === '' && !shadowing() && ![...text.matchAll(/\buse\b[^;]*;/g)]
+        .some(([item]) => new RegExp(`\\b${callee.name}\\b`).test(item) && rebinds(item))))) return false;
     if (callee.kind !== 'bang') return !catalogued(callee, text, user);
     if (STD_ROOTS.includes(callee.root)) return !NON_DECLARING_MACROS.has(callee.name);
     if (callee.root !== '') return local(callee.root) ? could(callee.name, depth, user) : !catalogued(callee, text, user);
     const external = new RegExp(`\\buse\\s+(?:::)?([A-Za-z_][A-Za-z0-9_]*)::[^;]*\\b${callee.name}\\b`).exec(text);
     if (external !== null && STD_ROOTS.includes(external[1])) return !NON_DECLARING_MACROS.has(callee.name);
     if (external !== null && !local(external[1])) return !catalogued(callee, text, user);
+    if (shadowing()) return !catalogued(callee, text, user);
     if (definitions.has(callee.name)) return could(callee.name, depth, user);
-    // A glob import from another crate can shadow a standard macro name.
-    const shadowing = globRoots(text).some((root) => !STD_ROOTS.includes(root) && !local(root)
-      && !catalogued({ root, name: callee.name, kind: 'glob' }, text, user));
-    if (NON_DECLARING_MACROS.has(callee.name) && !shadowing) return false;
+    if (NON_DECLARING_MACROS.has(callee.name)) return false;
     return !catalogued(callee, text, user);
   };
   return (callee, text, user) => judge(callee, text, user, MACRO_DEPTH);
+}
+
+/** The names (or '*') `pub use` items in `text` re-export from outside `local` roots (#489). */
+export function externalReexports(text, local) {
+  const names = new Set();
+  for (const [item] of stripLiterals(text).matchAll(/\bpub\s*(?:\([^)]*\)\s*)?use\b[^;]*;/g)) {
+    const body = item.replace(/^pub\s*(?:\([^)]*\)\s*)?use\s*(?:::)?\s*/, '');
+    const root = /^([A-Za-z_][A-Za-z0-9_]*)\s*::/.exec(body)?.[1];
+    if (root !== undefined && (STD_ROOTS.includes(root) || local(root))) continue;
+    if (body.includes('*')) names.add('*');
+    for (const [name] of body.matchAll(/[\p{XID_Start}_]\p{XID_Continue}*/gu)) names.add(name);
+  }
+  return names;
 }
 
 /**
  * True when production text `text`, outside its own `macro_rules!` bodies,
  * invokes a macro (bang, attribute or derive) `could` does not rule out
  * declaring a module. A macro from another crate (`y::decl!(x);` expanding
- * to `pub mod x;`) leaves no `mod` text to read (#480). `scope` is the text
+ * to `pub mod x;`) leaves no `mod` text to read (#480), and a call whose
+ * arguments hold `mod`, a `path` attribute or `include!` can forward them
+ * into a declaration (`d!(mod, x)` emitting `$k $n;`, #489). `scope` is the text
  * whose `use` items name the macros in scope (the file plus the parent
  * modules it imports from with `use super::`).
  */
 export function mayDeclareModules(text, could = moduleMacroResolver(new Map()), user = '', scope = text) {
+  const clean = stripLiterals(text);
   let outside = '';
   let from = 0;
-  for (const [, , start, end] of macroDefinitions(text)) { outside += text.slice(from, start); from = end; }
-  outside += text.slice(from);
+  for (const [, , start, end] of macroDefinitions(text)) { outside += clean.slice(from, start); from = end; }
+  outside += clean.slice(from);
   const names = stripLiterals(scope);
-  return invokedMacros(stripLiterals(outside)).some((callee) => callee === null || could(callee, names, user));
+  return invokedMacros(outside).some((callee) => callee === null
+    || (callee.args !== undefined && LOADS_MODULE.test(callee.args)) || could(callee, names, user));
 }

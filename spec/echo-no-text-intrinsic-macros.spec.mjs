@@ -152,6 +152,10 @@ test('an imported derive with a built-in name keeps the file scanned', () => {
   assert.deepEqual(reviewKept('use ext::Debug;\n#[derive(Debug)]\nstruct S;'), ['crates/x/src/x.rs']);
   assert.deepEqual(reviewKept('use ext::*;\n#[derive(Debug)]\nstruct S;'), ['crates/x/src/x.rs']);
   assert.deepEqual(reviewKept('#[derive(Debug)]\nstruct S;'), []);
+  // A workspace import is trusted only while no `pub use` re-exports the name from another crate.
+  assert.deepEqual(reviewKept('mod a;\nuse crate::a::Hash;\n#[derive(Hash)]\nstruct S;'), []);
+  assert.deepEqual(reviewKept('mod a;\npub use ext::Hash;\nuse crate::a::Hash;\n#[derive(Hash)]\nstruct S;'), ['crates/x/src/x.rs']);
+  assert.deepEqual(reviewKept('pub use ext::*;\nuse crate::a::Hash;\n#[derive(Hash)]\nstruct S;'), ['crates/x/src/x.rs']);
 });
 
 test('an external glob import is checked before a same-name Echo macro is trusted', () => {
