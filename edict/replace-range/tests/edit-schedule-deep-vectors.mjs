@@ -6,6 +6,11 @@
 // uniform text whose equal subtrees repeat) with seeded edits:
 // spanning deletes, 4,100-byte inserts (the general path), equal-length
 // edits with an interior witness, and genuine no-ops across several leaves.
+// A fourth shape pins the 64-chunk equality limit (#440): a perfect tree of
+// 128 leaves of 16 bytes, with fixed edits rather than seeded ones. A genuine
+// no-op across 64 leaves is NoOp; across 71 leaves it is the documented
+// ClosureInsufficient refusal; an equal-length edit that differs only in the
+// 71st leaf still commits, because its witness skips the comparison.
 // Jim's Rust builder must write each input byte for byte (checked by its
 // SHA-256 and length)
 // (native/jedit-echo-host/tests/replace_range_edit_schedule.rs).
@@ -82,7 +87,38 @@ export async function deepVectors() {
     }
     out.push({ shape, basis: { nodes, edges }, cases });
   }
+  out.push(fragmentedShape());
   return out;
+
+  // 128 leaves of 16 bytes; edits named by the leaves their range touches.
+  function fragmentedShape() {
+    const SMALL = 16;
+    const text = textOf(128 * SMALL);
+    const small = (b) => (b.length <= SMALL ? new LeafSpec(b, O())
+      : new BranchSpec(small(b.subarray(0, b.length / 2)), small(b.subarray(b.length / 2)), O()));
+    const basis = new Basis([new BufferSpec('doc', new HeadSpec(small(text), O()), {})]);
+    const buf = basis.buffers.get('doc');
+    const nodes = [...basis.graph.nodes.values()].map((n) => ({ id: hex(n.id), type: kindOf.get(hex(n.nodeType)), atomHex: hex(n.atom) }));
+    const edges = [...basis.graph.edges.values()].map((e) => ({ id: hex(e.id), from: hex(e.from), to: hex(e.to), type: edgeKindOf.get(hex(e.edgeType)) }));
+    const graph = { warpId: hex(WARP_ID),
+      nodes: [...basis.graph.nodes.values()].map((n) => ({ id: hex(n.id), nodeType: hex(n.nodeType), atomType: hex(n.atomType), atomHex: hex(n.atom) })),
+      edges: [...basis.graph.edges.values()].map((e) => ({ id: hex(e.id), from: hex(e.from), to: hex(e.to), edgeType: hex(e.edgeType) })) };
+    const ids = { leaf: hex(nodeTypeId('Leaf')), branch: hex(nodeTypeId('Branch')), root: hex(edgeTypeId('root')),
+      left: hex(edgeTypeId('left')), right: hex(edgeTypeId('right')) };
+    // [id, start, leaves touched, byte that differs (offset into the range) or none]
+    const edits = [['no-op-64-chunks', 8, 64, null], ['no-op-71-chunks', 8, 71, null], ['differs-in-chunk-71', 8, 71, -1]];
+    const cases = edits.map(([id, start, leaves, diff]) => {
+      const end = start + (leaves - 1) * SMALL;
+      const rep = text.slice(start, end);
+      if (diff !== null) rep[rep.length + diff] = 0x21;
+      const invocation = { bufferId: hex(buf.bufferId), basisHeadId: hex(buf.canonicalHead), startByte: String(start),
+        endByte: String(end), replacementHex: hex(rep) };
+      const input = Buffer.from(encodeInput(graph.warpId, invocation, editSchedule(graph, ids, invocation)), 'hex');
+      return { id: `fragmented-16-${id}`, invocation, inputBytes: input.length,
+        inputSha256: createHash('sha256').update(input).digest('hex') };
+    });
+    return { shape: 'fragmented-16', basis: { nodes, edges }, cases };
+  }
 }
 
 export const renderDeep = (shapes) => `${JSON.stringify({ scheduleVersion: 1, shapes }, null, 1)}\n`;

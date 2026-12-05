@@ -142,6 +142,30 @@ flat-text source above. They are not yet part of the locked package chain.
   fixture case `cyclic-right-endpoint` is refused this way; its vector keeps
   the truncated input a careless host would send, so the operation's own
   refusal stays tested.
+- The supported-input envelope (#440). An invocation's encoded input is
+  at most 65,536 bytes (the lawpack's `maxInputBytes`), with at most 256
+  node rows, 256 edge rows and 128 expanded occurrences, and a replacement
+  of at most 4,201 bytes. Across 168 measured requests (perfect 16 MiB
+  ropes, minimal AVL trees at the height cap of 14 in both orientations,
+  64-byte and 16-byte fragmented leaves, and repeated subtrees) the largest
+  input was 57,496 bytes, a genuine no-op over 4,201 bytes of 64-byte
+  leaves, and the largest counts were 176 rows, 187 edges and 94
+  occurrences. These are measurements, not a proven worst case
+  (`node measure/replace-range/envelope.mts`).
+- The 64-chunk equality limit is part of the public contract. `sameBytes`
+  compares at most 64 stored leaves. A genuine no-op whose range touches
+  more than 64 leaves is refused as `ClosureInsufficient`, never `NoOp` and
+  never a commit; the refusal is deterministic, because the schedule and the
+  fold bound fix it. It only arises when the range's leaves average under
+  about 66 bytes. An equal-length edit that differs anywhere still commits
+  however many leaves it spans, because the schedule's witness proves the
+  difference and the comparison is skipped. A caller that gets this refusal
+  for an edit it knows is a no-op may treat it as one. The deep vectors'
+  `fragmented-16` shape (128 leaves of 16 bytes) pins all three cases
+  through Echo's Tick in
+  `native/jedit-echo-host/tests/replace_range_envelope.rs`: no-op over 64
+  leaves is `NoOp`, over 71 leaves is `ClosureInsufficient`, and an edit
+  that differs only in the 71st leaf commits.
 - The equal-length witness: the schedule may name an offset in
   [start, end) whose basis byte differs from the replacement's. If that
   byte, read from a scheduled leaf, does differ, the edit is not a no-op and
