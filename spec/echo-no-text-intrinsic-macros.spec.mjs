@@ -136,3 +136,39 @@ test('expander versions, imported helper names and glob-shadowed std macros keep
   assert.deepEqual(kept('extern crate alloc;\npub fn f() { println!("x"); }'), []);
   assert.deepEqual(kept('use std::{fmt, collections::*};\npub fn f() { println!("x"); }'), []);
 });
+
+// #489 Codex review: each form below can load the gated `x.rs` in production,
+// so the scan keeps it.
+const reviewKept = (lib) => {
+  const { echo, revision } = fixture({
+    'crates/h/Cargo.toml': '[package]\nname = "h"\n', 'crates/h/src/lib.rs': 'macro_rules! decl { () => {} }\n',
+    'crates/x/Cargo.toml': '[package]\nname = "x"\n', 'crates/x/src/x.rs': 'pub fn rope() {}\n',
+    'crates/x/src/lib.rs': `${GENERIC}${lib}\n#[cfg(test)]\nmod x;\n`,
+  });
+  return scanEchoRevision(echo, revision).hits.map((hit) => hit.file);
+};
+
+test('an imported derive with a built-in name keeps the file scanned', () => {
+  assert.deepEqual(reviewKept('use ext::Debug;\n#[derive(Debug)]\nstruct S;'), ['crates/x/src/x.rs']);
+  assert.deepEqual(reviewKept('use ext::*;\n#[derive(Debug)]\nstruct S;'), ['crates/x/src/x.rs']);
+  assert.deepEqual(reviewKept('#[derive(Debug)]\nstruct S;'), []);
+});
+
+test('an external glob import is checked before a same-name Echo macro is trusted', () => {
+  assert.deepEqual(reviewKept('use ext::*;\npub fn f() { decl!(x); }'), ['crates/x/src/x.rs']);
+  assert.deepEqual(reviewKept('pub fn f() { decl!(); }'), []);
+});
+
+test('a module declaration built from macro arguments keeps the file scanned', () => {
+  assert.deepEqual(reviewKept('macro_rules! d { ($k:ident, $n:ident) => { $k $n; }; }\nd!(mod, x);'), ['crates/x/src/x.rs']);
+  assert.deepEqual(reviewKept('macro_rules! d { ($($t:tt)*) => { $($t)* }; }\nd!(pub mod x;);'), ['crates/x/src/x.rs']);
+});
+
+test('a string holding macro definition text hides no later macro call', () => {
+  assert.deepEqual(reviewKept('pub const S: &str = "macro_rules! example {";\npub fn f() { ext::decl!(x); }'), ['crates/x/src/x.rs']);
+});
+
+test('a macro with a non-ASCII name is recognised', () => {
+  assert.deepEqual(reviewKept('pub fn f() { ext::δ!(x); }'), ['crates/x/src/x.rs']);
+  assert.deepEqual(reviewKept('pub fn f() { δ!(x); }'), ['crates/x/src/x.rs']);
+});
