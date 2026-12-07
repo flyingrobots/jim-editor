@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Opening a file with the Graft drawer closed no longer schedules a Graft
+  projection request; opening the drawer later loads the selected buffer, and
+  an open drawer still refreshes for the new file (#535).
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return

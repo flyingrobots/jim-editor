@@ -61,7 +61,9 @@ export function beginEditorProjectionRefresh(
   options: EditorProjectionRefreshOptions,
   ports: EditorSessionPorts,
 ): [WorkspaceModel, Cmd<WorkspaceMsg>[]] {
-  const [withGraft, graftCmds] = beginGraftRefresh(model, { force: options.refreshGraft }, ports.graftSession);
+  const [withGraft, graftCmds] = options.refreshGraft
+    ? beginGraftRefresh(model, { force: true }, ports.graftSession)
+    : [model, []];
   const [withHighlight, highlightCmds] = beginWorkspaceSourceHighlightRefresh(
     withGraft, editorViewport(withGraft), ports.sourceHighlighter,
   );
