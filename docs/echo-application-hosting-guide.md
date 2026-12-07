@@ -1,7 +1,7 @@
 # Echo Application Hosting Guide
 
 This guide records the executable GraphQL/Wesley compatibility corridor and the
-target Edict-native boundary. The compatibility walkthrough is implementation
+target Ambyte-native boundary. The compatibility walkthrough is implementation
 evidence, not the final application composition.
 
 Identity rules are governed by
@@ -11,7 +11,7 @@ Identity rules are governed by
 
 `Jim.edict` is the application and proposes work. Echo owns generic admission,
 scheduling, ticks, receipts, witnessed causal history, recovery, bounded
-program interpretation, and basis-pinned observation. `jedit.text` Edict
+program interpretation, and basis-pinned observation. `jedit.text` Ambyte
 lawpacks own text semantics, composed by `jim.core`. Jedit/Bijou/native code owns terminal and process I/O plus
 rendering. A TypeScript map, queue, runtime, or ledger may neither impersonate
 Echo authority nor interpret Jim commands and choose application operations.
@@ -65,7 +65,7 @@ Echo owns:
 - canonical event interpretation, observation requests, operation intents,
   and outcome or obstruction handling.
 
-`jedit.text` Edict lawpacks own:
+`jedit.text` Ambyte lawpacks own:
 
 - rope, buffer, checkpoint, range, and editor semantics;
 - application fact schemas, identities, results, and typed obstructions;
@@ -85,7 +85,7 @@ The Wesley compatibility package currently supplies:
 - generated mutation-rule and query-observer host helpers;
 - a typed Rust binding around the transitional operation law.
 
-Edict owns the generated semantic boundary:
+Ambyte owns the generated semantic boundary:
 
 - source checking, Core IR, and authority/lawpack closure;
 - target lowering and compiler-produced package construction;
@@ -129,7 +129,7 @@ receipt, graph, or recovery authority.
 
 In current compatibility code, TypeScript and native Rust still derive a Jim
 request before Echo admission. That is migration debt. It must not be widened
-or described as the final Edict design.
+or described as the final Ambyte design.
 
 ## Target Active-Observer Boundary
 
@@ -250,7 +250,7 @@ and clean host shutdown. Its report carries the Echo receipt, admitted tick,
 package artifact, observer plan, reading identity, commit hash, and rope support
 count.
 
-## Edict Convergence
+## Ambyte Convergence
 
 The compatibility corridor is deliberately narrow. Do not restore feature
 parity by widening handwritten Rust operation APIs.
@@ -259,8 +259,8 @@ The planned migration is:
 
 1. Author the persistent-rope `ReplaceRange.edict` in `jedit.text`; the
    flat-text reference is already authored, built, and verified.
-2. Build it through Edict's public application-build boundary.
-3. Add only the generic Edict or Echo capabilities that the honest build proves
+2. Build it through Ambyte's public application-build boundary.
+3. Add only the generic Ambyte or Echo capabilities that the honest build proves
    missing; execute the exact verified package against the retained oracle.
 4. Author `TextWindow.edict` and the smallest `Jim.edict` active observer.
 5. Move production input to canonical event delivery and projection rendering.

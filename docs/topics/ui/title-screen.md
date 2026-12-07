@@ -95,7 +95,13 @@ instrumentation is unavailable (run Node with `--expose-gc`), and also when the
 forced-GC retained-heap delta is zero, because a zero retained delta does not
 show that no allocation happened. Only a positive retained delta reports
 `allocating`. The witness never reports `bounded-after-warmup` or
-`zero-hot-loop`. `spec/title-scene-profile-cli.spec.mjs` pins this, including
+`zero-hot-loop`. `createTitleRayAllocationFacts` refuses a posture its
+measurements do not support: `unmeasured` carries no allocation byte or event
+counts and no positive retained delta; `allocating` needs a positive
+measurement; `bounded-after-warmup` needs a measured zero retained delta plus
+measured allocation bytes and events; `zero-hot-loop` needs zero measured
+allocation bytes and events. Postures stay plain strings, because the
+`--json` report carries them as these values. `spec/title-scene-profile-cli.spec.mjs` pins this, including
 Braille temporal sampling and these postures.
 
 ## Implementation Map

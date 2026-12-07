@@ -1,7 +1,7 @@
 ---
 name: Decision
 about: "Use when the facts are known and the open item is which option, and who says so."
-labels: lane:inbox, type:spike
+labels: lane:inbox, type:decision
 ---
 
 ```yaml
