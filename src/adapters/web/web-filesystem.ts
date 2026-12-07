@@ -77,10 +77,21 @@ function seedVirtualFiles(
   const prefix = opts.storagePrefix ?? 'jim.web.';
   for (const [rawPath, spec] of Object.entries(initialFiles)) {
     const norm = normalizePosix(rawPath);
-    const persisted = !spec.readOnly && opts.storage ? opts.storage.getItem(`${prefix}${norm}`) : null;
+    const persisted = spec.readOnly ? null : readPersisted(opts.storage, `${prefix}${norm}`);
     files.set(norm, { content: persisted ?? spec.content, readOnly: Boolean(spec.readOnly) });
   }
   return files;
+}
+
+// A storage read can throw (private mode, disabled or sandboxed storage).
+// The seed content stays usable, so the workspace still starts.
+function readPersisted(storage: WebStorageLike | undefined, key: string): string | null {
+  if (!storage) return null;
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
 }
 
 function pushDirectoryEntry(
