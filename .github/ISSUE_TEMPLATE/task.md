@@ -1,7 +1,7 @@
 ---
 name: Task
 about: "Use for a card that does not fit a typed template."
-labels: lane:inbox
+labels: lane:inbox, type:task
 ---
 
 ```yaml

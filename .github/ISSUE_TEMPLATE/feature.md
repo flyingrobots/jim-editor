@@ -1,7 +1,7 @@
 ---
 name: Feature
 about: "Use when the end state is known and only the work remains."
-labels: lane:inbox, type:enhancement
+labels: lane:inbox, type:feature
 ---
 
 ```yaml

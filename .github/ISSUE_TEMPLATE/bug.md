@@ -1,5 +1,5 @@
 ---
-name: Bug
+name: Bug report
 about: "Use when there is a symptom and no known cause. No Approach at filing; Diagnosis is required before fix work starts."
 labels: lane:inbox, type:bug
 ---
