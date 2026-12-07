@@ -11,7 +11,9 @@ a ReplaceRange package is admitted.
 `rope/probe/BasisRead.edict` (Ambyte `1f46a521`, Echo `d1701c13`'s
 provider package), identity
 `160e7e8e38849fc251f504f1e581942e01863a62dac255e66a198af550046d08`.
-Both are rebuilt when the toolchain lock moves Echo or Ambyte; CI runs
-`cargo test --locked --test consumer` so a stale package fails there (#497).
+Nothing regenerates them automatically: rebuild both by hand when the
+toolchain lock moves Echo or Ambyte. CI runs `cargo test --locked --test
+consumer`, which fails when Echo refuses a package, but does not check that
+the basis-read package is still the rebuild of its source (#497).
 `middle-ascii-insert.case.json` is that row's runtime case, written by
 `tests/runtime-cases.mjs` from the #404 fixtures.
