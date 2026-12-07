@@ -7,10 +7,10 @@ import {
   tickNotificationState,
 } from "../../ui/feedback.js";
 import {
-  reduceSourceHighlightMsg,
   SOURCE_HIGHLIGHT_MESSAGE,
 } from "../source-highlight-session.js";
 import { ensureEditorVisible, editorViewport } from "./editor-session.js";
+import { settleWorkspaceSourceHighlight } from "./workspace-source-highlight.js";
 import { updateFromKey } from "./key-bindings.js";
 import { updateFromMouse } from "./mouse.js";
 import { createWorkspaceRenderer } from "./viewer.js";
@@ -212,7 +212,7 @@ function updateWorkspaceStateMessage(
   if (msg.type === WorkspaceMessageTypes.GraftDiagnostics) {
     return [applyGraftDiagnostics(model, msg.requestId, msg.report), []];
   }
-  const generated = updateGeneratedStateMessage(msg, model);
+  const generated = updateGeneratedStateMessage(deps, msg, model);
   if (generated != null) {
     return generated;
   }
@@ -226,6 +226,7 @@ function updateWorkspaceStateMessage(
 }
 
 function updateGeneratedStateMessage(
+  deps: WorkspaceRuntimeDependencies,
   msg: WorkspaceRuntimeMsg,
   model: WorkspaceModel,
 ): WorkspaceRuntimeResult | undefined {
@@ -233,7 +234,7 @@ function updateGeneratedStateMessage(
     return applyWorkspaceCausalLineChangeResult(msg, model);
   }
   if (msg.type === SOURCE_HIGHLIGHT_MESSAGE) {
-    return [reduceSourceHighlightMsg(model, msg), []];
+    return settleWorkspaceSourceHighlight(model, msg, editorViewport(model), deps.sourceHighlighter);
   }
   return msg.type === WorkspaceMessageTypes.CommandLineFilePreviewResult
     ? [applyWorkspaceCommandLineFilePreviewResult(model, msg), []]

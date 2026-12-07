@@ -2,6 +2,8 @@ import type { Cmd } from '@flyingrobots/bijou-tui';
 import type { SourceHighlighter } from '../../ports/source-highlighter.js';
 import {
   beginSourceHighlightRefresh,
+  settleSourceHighlight,
+  type SourceHighlightMsg,
   shouldRefreshSourceHighlight,
   type SourceHighlightEditor,
   type SourceHighlightViewport,
@@ -19,6 +21,22 @@ export function beginWorkspaceSourceHighlightRefresh(
 ): [WorkspaceModel, Cmd<WorkspaceMsg>[]] {
   return beginSourceHighlightRefresh(
     model,
+    sourceHighlightEditor(model),
+    viewport,
+    highlighter,
+    workspaceSourceHighlightMessage,
+  );
+}
+
+export function settleWorkspaceSourceHighlight(
+  model: WorkspaceModel,
+  msg: SourceHighlightMsg,
+  viewport: SourceHighlightViewport,
+  highlighter: SourceHighlighter,
+): [WorkspaceModel, Cmd<WorkspaceMsg>[]] {
+  return settleSourceHighlight(
+    model,
+    msg,
     sourceHighlightEditor(model),
     viewport,
     highlighter,

@@ -16,6 +16,7 @@ export interface SourceHighlightState {
   readonly sourceHighlight?: SourceHighlightReading;
   readonly sourceHighlightLoading: boolean;
   readonly sourceHighlightRequestId: number;
+  readonly sourceHighlightRefreshPending?: boolean;
 }
 
 export interface SourceHighlightEditor {
@@ -43,6 +44,9 @@ export function beginSourceHighlightRefresh<Model extends SourceHighlightState, 
   if (editor == null || (editor.requiresProjection === true && editor.projection == null)) {
     return [clearSourceHighlight(model), []];
   }
+  if (model.sourceHighlightLoading) {
+    return [Object.assign({}, model, { sourceHighlightRefreshPending: true }), []];
+  }
 
   const requestId = model.sourceHighlightRequestId + 1;
   return [
@@ -55,10 +59,33 @@ export function reduceSourceHighlightMsg<Model extends SourceHighlightState>(mod
   if (msg.requestId !== model.sourceHighlightRequestId) {
     return model;
   }
+  if (model.sourceHighlightRefreshPending === true) {
+    return Object.assign({}, model, { sourceHighlightLoading: false });
+  }
   return Object.assign({}, model, {
     sourceHighlight: msg.info,
     sourceHighlightLoading: false,
   });
+}
+
+/**
+ * Apply a completion and, when newer viewport requests arrived meanwhile,
+ * start exactly one request for the latest state instead of one per change.
+ */
+export function settleSourceHighlight<Model extends SourceHighlightState, M>(
+  model: Model,
+  msg: SourceHighlightMsg,
+  editor: SourceHighlightEditor | undefined,
+  viewport: SourceHighlightViewport,
+  highlighter: SourceHighlighter,
+  mapMessage: SourceHighlightMessageMapper<M>,
+): [Model, Cmd<M>[]] {
+  const settled = reduceSourceHighlightMsg(model, msg);
+  if (settled.sourceHighlightRefreshPending !== true || settled.sourceHighlightLoading) {
+    return [settled, []];
+  }
+  const cleared = Object.assign({}, settled, { sourceHighlightRefreshPending: false });
+  return beginSourceHighlightRefresh(cleared, editor, viewport, highlighter, mapMessage);
 }
 
 export function shouldRefreshSourceHighlight(previous: SourceHighlightEditor, next: SourceHighlightEditor): boolean {
@@ -119,6 +146,7 @@ function clearSourceHighlight<Model extends SourceHighlightState>(model: Model):
   return Object.assign({}, model, {
     sourceHighlight: undefined,
     sourceHighlightLoading: false,
+    sourceHighlightRefreshPending: false,
   });
 }
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Editor source highlighting coalesces viewport changes that arrive while a
+  request is in flight: one request runs, then one request for the newest
+  viewport, and only current-basis spans are published (#539).
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return

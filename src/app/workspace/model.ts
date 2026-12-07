@@ -86,6 +86,7 @@ export interface WorkspaceModel
   readonly sourceHighlight?: SourceHighlightReading;
   readonly sourceHighlightLoading: boolean;
   readonly sourceHighlightRequestId: number;
+  readonly sourceHighlightRefreshPending?: boolean;
   readonly columns: number;
   readonly rows: number;
   readonly time: number;
