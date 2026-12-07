@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- CI hardening (#533): the workflow token is `contents: read`, every action
+  is pinned to a commit SHA with its release in a comment, and every checkout
+  drops its credentials. `spec/ci-workflow-hardening.spec.mjs` enforces it.
+- The shard runner refuses to launch any phase unless the shards partition
+  the discovered specs: no empty or unknown shard, duplicated assignment or
+  orphaned spec (#517). Before, the verifier compared only the summed count.
+- `npm run i18n:check` (`scripts/gen-i18n.mjs --check`) fails when
+  `src/generated/i18n.ts` differs from what `translations.json` generates, and
+  the `quality` job runs it (#541).
+- The issue templates carry `lane:inbox` and `type:<Taskalisk type>`, so a
+  decision, investigation, research or spike card is labelled as such instead
+  of a shared `type:spike`; the bug template is named "Bug report" (#528).
+
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return
