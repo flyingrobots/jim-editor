@@ -9,6 +9,97 @@
   such script. Echo `8668820c` (pending) is refused; its promotion merge
   `41112565` is accepted.
 
+- `scripts/deps/echo-edict-relock.mjs` now regenerates the schema-2 fixture
+  artifact and its sidecar, and moves the retained-oracle pin
+  `RETAINED_ORACLE_SHA256` to the regenerated oracle (#409). A relock no longer
+  leaves the two schema-2 fixture specs red until someone runs
+  `generate.mts --write` by hand. The 40 retained cases stay frozen: if their
+  digest moves, the relock stops and restores every managed file.
+
+- The ReplaceRange contract now states its supported-input envelope and the
+  64-chunk equality limit (#440). A genuine no-op whose range touches more
+  than 64 stored leaves is refused as `ClosureInsufficient`; one across 64
+  leaves is `NoOp`, and an edit that differs only past the 64th leaf still
+  commits through its witness. A `fragmented-16` deep-vector shape and
+  `tests/replace_range_envelope.rs` pin all three through Echo's Tick. The
+  deep vectors grow from 72 to 75 cases.
+
+- Browser mount fixes from the #429 review. `mountJimBrowser` opens
+  `options.initialFile` at startup through the workspace's normal file-open
+  path, and keeps the default view when the option is omitted or names no file
+  (#490, #504). When a buffer key is reopened, the browser Echo host keeps the
+  existing buffer's text, head and version if its import is unchanged. If the
+  file changed, it refuses the open the way the native host does (#505). If a
+  persisted-storage read throws, the mount starts from the seed content (#524).
+
+- The browser presenter (`src/web/canvas-presenter.ts`, split out of
+  `mountJimBrowser`) draws packed `fgRGB`/`bgRGB` cell colors ahead of the
+  `ColorRef`, which stays the fallback (#506). Underlined cells get an
+  underline bar, space cells included, while a space still draws no glyph
+  (#507). A runtime update that returns the same model no longer repaints;
+  `paint()` and changed models still draw (#508). The grid is sized from the
+  container's layout box, so a transformed container no longer shrinks it, and
+  a `ResizeObserver` sends a resize on layout change until `stop()` disconnects
+  it (#525).
+
+- The Graft drawer never returns more lines than its row budget, in loaded,
+  loading and empty views (#532).
+- The bounded-read package-chain spec builds its two provider-copy fixtures
+  from `git archive` of the pinned Echo commit, so an object-only source (a
+  bare clone) is enough, and every chain run gets a clean Git environment (no
+  ambient replace-object, directory or config variables). The replacement-ref
+  test now asserts the replacement is live for plain Git, so it exercises the
+  chain's own object admission with the production guard left on (#529).
+
+- Translation placeholders expand every occurrence with literal value text
+  (#542): a repeated `{name}` is replaced each time, and values such as `$&`
+  or `{other}` are never re-expanded. Key bindings that differ only by letter
+  case (`Ctrl+t`, `Ctrl+T`) now collide as the same chord (#538); Shift, Alt
+  and Ctrl still distinguish bindings. Closing one drawer keeps focus on an
+  already focused pane that stays visible (#534).
+- Maintained docs name the current repositories (`flyingrobots/jim-editor`,
+  `ambyte-lang/ambyte`, `flyingrobots/jim-warpspace`) and call the language and
+  compiler Ambyte (#481), including the compiler commits that maintained
+  READMEs cite for probes and measurements. Format identifiers, contracts,
+  dated design records, the probe records under `edict/replace-range-probes/`,
+  receipts, literal paths and earlier changelog entries keep their old names.
+
+- The edit-schedule builders refuse a plan past capacity instead of sending a
+  truncated schedule (#446). `rope::edit_schedule` and the reference TS
+  builder check capacity before admitting each expansion and return
+  `TooManyOccurrences` (more than 128) or `TooManyEdges` (more than 256), with
+  the total the plan would need. New capacity vectors hold both builders to an
+  exact-cap success and a one-over refusal over distinct and repeated
+  subtrees. The fixture case `cyclic-right-endpoint` is now refused by the
+  builder; its vector keeps the truncated input, so the operation's own
+  `ContentIdentityMismatch` refusal stays tested. No other vector byte
+  changes.
+
+- The schema-2 row harness (`edict/replace-range/rope/runtime/`) derives its
+  read grants from the installed package's `key_declaration`, as Echo's Tick
+  does, instead of granting every rope edge type from the case list (#445).
+  Each case checks its grants against the declaration, and a negative case
+  withholds one range edge type the package reads and expects
+  `Read(FootprintLawViolation)`. The harness now admits profiled packages:
+  it takes the coordinate, authority and ceiling the package declares, sends
+  the tariff and static bound as the semantic budget, and uses the Tick host
+  policy's frame limits and range-edge cap (256).
+
+- The schedule version-1 design record in DL-0159 now says first-reference
+  row order is a new acceptance constraint (#484): a row permutation version 1
+  accepted before #473 must be canonicalized before resubmission. The static
+  bound and U increase recorded for #473 is attributed to the combined
+  row-order and `bufferKey`-limit patch, not to either fix alone; the receipt
+  charges stay fixture-specific and the static byte bound is not peak RSS.
+
+- DL-0159 states the oversize-replacement refusal as two layers (#482): the
+  published fixtures keep the model outcome `ResourceLimitExceeded` at
+  `envelope`, while the pinned executable returns
+  `BoundedRead(Evaluation(InvalidInput))` with no authored payload, which is
+  what callers observe. It replaces the claim that the decode refusal is not
+  a separate failure class. Fixture bytes and the Tick assertion are
+  unchanged.
+
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
   `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
   compiler checkout in CI, the README and the roadmap planning guide name the
@@ -16,6 +107,21 @@
   change. Dated design records and drafts keep their original links, which
   redirect. Format identifiers such as `jedit.text@2` and package names do not
   change.
+
+- The `echo / no text intrinsic` scan no longer skips a gated test module
+  (`#[cfg(test)] mod x;` or a gated `#[path]`) in a crate whose production
+  text invokes a macro that could declare it, such as `y::decl!(x);` from
+  another crate (#480). A macro is ruled out only as a standard macro, by its
+  in-tree `macro_rules!` body, or by an entry in
+  `scripts/ci/echo-macro-catalogue.json` (anyhow, serde_json, proptest,
+  wit-bindgen, thiserror, serde, clap, bytemuck, wasm-bindgen, quote)
+  checked against the exact version the invoking package locks. Attribute
+  and derive macros count. A built-in derive name imported or glob-imported
+  from another crate, an external glob beside a same-name Echo macro, a call
+  whose arguments carry `mod`, macro-definition text inside a string, and
+  Unicode macro names all keep the crate scanned (#489 review), as does a
+  local path (named or glob) to a name some `pub use` takes from another crate. Echo
+  `d1701c13` still reports 0 text names (413 files scanned).
 
 - The `echo / no text intrinsic` scan now proves a Rust file test-only when
   only a `#[path]` attribute declares it and no production text names it

@@ -18,6 +18,8 @@ import { fileURLToPath } from 'node:url';
 import { decode } from 'cbor-x';
 import { relockMutationLock } from './low-u-mutation-relock.mjs';
 import { buildCompiler } from '../../edict/replace-range/tests/compiler.mjs';
+import { buildArtifact } from '../../tests/support/replace-range-schema-2/build-artifact.mts';
+import { ARTIFACT_PATH, retainedIds } from '../../tests/support/replace-range-schema-2/generate.mts';
 
 const ECHO_GIT = 'https://github.com/flyingrobots/echo';
 const TEXT_LAWPACK = 'jedit.text@1';
@@ -27,6 +29,8 @@ const APPLICATION_ROOT = path.join(PROJECT_ROOT, 'edict', 'replace-range');
 const ORACLE_PATH = path.join(
   PROJECT_ROOT, 'contracts', 'jedit', 'lawpacks', 'replace-range-v1', 'replace-range-v1.oracle.json',
 );
+const SCHEMA_2_SPEC = 'tests/replace-range-schema-2-fixtures.spec.mjs';
+const SCHEMA_2_SIDECAR = ARTIFACT_PATH.replace(/\.json$/, '.sha256');
 const PROVIDER_PACKAGE = path.join('schemas', 'edict-provider', 'package', 'v1');
 const LOW_U_DIRECTORY = path.join(PROJECT_ROOT, 'edict', 'bounded-read', 'low-u');
 const LOW_U_PACKAGE_MANIFEST = 'edict/bounded-read/low-u/package/Cargo.toml';
@@ -57,6 +61,9 @@ export const MANAGED_PATHS = Object.freeze([
   'edict/bounded-read/low-u/package/Cargo.lock',
   'edict/bounded-read/low-u/mutation.lock.json',
   'edict/bounded-read/low-u/low-u-guard-unpriced.patch',
+  SCHEMA_2_SPEC,
+  ARTIFACT_PATH,
+  SCHEMA_2_SIDECAR,
 ]);
 const PROVIDER_COMPONENTS = Object.freeze([
   ['lowerer', 'lowerer.echo-dpo', 'lowerer.echo-dpo.component.wasm'],
@@ -107,6 +114,31 @@ export function assertPromoted(echoRepository, echoCommit) {
       + 'relock to that promotion merge commit or a later current one.');
   }
   throw new Error(`the promotion status of Echo ${echoCommit} failed (exit ${result.status}): ${result.error?.message ?? result.stderr.trim()}`);
+}
+
+function pinnedHex(spec, name) {
+  const matches = [...spec.matchAll(new RegExp(`^const ${name} = '([0-9a-f]{64})';$`, 'gm'))];
+  if (matches.length !== 1) throw new Error(`${SCHEMA_2_SPEC} must declare ${name} exactly once`);
+  return matches[0];
+}
+
+/**
+ * Moves the schema-2 fixtures to a relocked oracle (#409). The oracle file's
+ * sha256 moves with its provenance, so the spec's RETAINED_ORACLE_SHA256 pin and
+ * the fixture artifact follow it. Its 40 cases are frozen: if their digest
+ * differs from RETAINED_CASES_SHA256 the relock stops instead of re-pinning.
+ */
+export function rebaselineSchema2({ spec, oracle }) {
+  const cases = pinnedHex(spec, 'RETAINED_CASES_SHA256')[1];
+  const actual = sha256Hex(JSON.stringify(JSON.parse(Buffer.from(oracle).toString('utf8')).cases));
+  if (actual !== cases) {
+    throw new Error(`the retained schema-1 cases changed (${actual} != ${cases}); a relock never re-pins them`);
+  }
+  const pin = pinnedHex(spec, 'RETAINED_ORACLE_SHA256');
+  const oracleSha256 = sha256Hex(oracle);
+  const movedSpec = spec.slice(0, pin.index) + pin[0].replace(pin[1], oracleSha256) + spec.slice(pin.index + pin[0].length);
+  const artifact = `${JSON.stringify(buildArtifact(retainedIds(oracle), oracleSha256), null, 2)}\n`;
+  return { spec: movedSpec, artifact, sidecar: `${sha256Hex(artifact)}\n` };
 }
 
 /** Binds the lawpack's compatibility and conformance digests to the oracle. */
@@ -341,6 +373,11 @@ function relock({ echoRepository, edictRepository, echoCommit, edictCommit }) {
     sourceSetHex: readJson(ORACLE_PATH).sourceSet.digestHex,
     oracleSha256Hex: sha256Hex(readFileSync(ORACLE_PATH)),
   });
+  const specPath = path.join(PROJECT_ROOT, SCHEMA_2_SPEC);
+  const schema2 = rebaselineSchema2({ spec: readFileSync(specPath, 'utf8'), oracle: readFileSync(ORACLE_PATH) });
+  writeFileSync(specPath, schema2.spec);
+  writeFileSync(path.join(PROJECT_ROOT, ARTIFACT_PATH), schema2.artifact);
+  writeFileSync(path.join(PROJECT_ROOT, SCHEMA_2_SIDECAR), schema2.sidecar);
   writeJson(lawpackPath, withAdapterTargets(withOracle, adapterTargets(path.join(echoRepository, PROVIDER_PACKAGE))));
   const cliVersion = republishApplication({ echoRepository, edictRepository, toolchain });
   relockToolchain(lockPath, { echoRepository, echoCommit, edictCommit, cliVersion });
