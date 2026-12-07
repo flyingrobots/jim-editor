@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The browser mount now behaves like the native editor for input and save
+  (#518, #521, #526). Save (`Ctrl+S`) reaches the file store: the browser
+  production text session exports the requested range at the requested head
+  (refusing a partial or stale one), so an edit persists, calls `onSave`, and
+  clears the unsaved mark, while a file changed underneath is refused and stays
+  unsaved. Shifted letters map to the lowercase key with `shift`, and Space to
+  `space`, matching the runtime bindings (`G`, `A`, `Z` now dispatch their
+  commands). Keys during an IME composition are no longer commands; the
+  committed text is inserted once, character by character, through a hidden
+  textarea that the canvas forwards focus to. `tests/web-mount.spec.mjs` drives
+  the mount with a minimal DOM stand-in (`tests/web-mount-harness.mjs`).
+
 - The browser file system reports a real SHA-256 fingerprint (the shared
   `editorFileFingerprintFromText`) with the content byte count instead of an
   eight-character FNV hash labelled SHA-256 (#503); a path that names a

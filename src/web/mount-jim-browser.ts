@@ -240,6 +240,83 @@ function createRuntimeDriver(
   };
 }
 
+interface InputDriver {
+  dispatch(msg: WorkspaceRuntimeMsg): void;
+}
+
+function listen<K extends keyof HTMLElementEventMap>(
+  target: HTMLElement,
+  type: K,
+  handler: (event: HTMLElementEventMap[K]) => void,
+): () => void {
+  target.addEventListener(type, handler);
+  return () => target.removeEventListener(type, handler);
+}
+
+/** Tracks one IME composition and delivers its committed text, one character at a time. */
+function createCompositionDelivery(input: HTMLTextAreaElement, driver: InputDriver) {
+  let composing = false;
+  let stopped = false;
+  let delivery: Promise<void> = Promise.resolve();
+  const deliver = async (chars: readonly string[]) => {
+    for (const char of chars) {
+      if (stopped) return;
+      driver.dispatch({ type: 'key', key: char, ctrl: false, alt: false, shift: false });
+      // The browser host settles an edit in promise callbacks; one macrotask lets it land.
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    }
+  };
+  return {
+    isComposing: () => composing,
+    start: () => {
+      composing = true;
+    },
+    end: (event: CompositionEvent) => {
+      composing = false;
+      const chars = Array.from(event.data ?? input.value);
+      input.value = '';
+      delivery = delivery.then(() => deliver(chars));
+    },
+    clearIfIdle: () => {
+      if (!composing) input.value = '';
+    },
+    stop: () => {
+      stopped = true;
+    },
+  };
+}
+
+/**
+ * Wires keyboard and IME input to the runtime through a hidden textarea.
+ * Returns the function that removes every listener.
+ */
+function attachBrowserInput(container: HTMLElement, canvas: HTMLCanvasElement, driver: InputDriver): () => void {
+  const input = createImeInput();
+  container.append(input);
+  const composition = createCompositionDelivery(input, driver);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.metaKey) return;
+    // A key while an IME composes confirms or edits the composition; it is not a command.
+    if (composition.isComposing() || isCompositionKey(event)) return;
+    event.preventDefault();
+    driver.dispatch(mapDomKey(event));
+  };
+  const forwardFocus = () => input.focus();
+  const detach = [
+    listen(canvas, 'keydown', onKeyDown),
+    listen(canvas, 'focus', forwardFocus),
+    listen(canvas, 'mousedown', forwardFocus),
+    listen(input, 'keydown', onKeyDown),
+    listen(input, 'compositionstart', composition.start),
+    listen(input, 'compositionend', composition.end),
+    listen(input, 'input', composition.clearIfIdle),
+  ];
+  return () => {
+    composition.stop();
+    for (const remove of detach) remove();
+  };
+}
+
 export function mountJimBrowser(container: HTMLElement, options: MountJimBrowserOptions): JimBrowserHandle {
   const fsBundle = createWebFileSystem(options.files, { storage: options.storage, onSave: options.onSave });
   const rect = container.getBoundingClientRect();
@@ -254,47 +331,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     },
   });
   const driver = createRuntimeDriver(createWorkspaceRuntime(deps), canvas);
-  const input = createImeInput();
-  container.append(input);
-  let composing = false;
-  let stopped = false;
-  let delivery: Promise<void> = Promise.resolve();
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.metaKey) return;
-    // A key while an IME composes confirms or edits the composition; it is not a command.
-    if (composing || isCompositionKey(event)) return;
-    event.preventDefault();
-    driver.dispatch(mapDomKey(event));
-  };
-  const onCompositionStart = () => {
-    composing = true;
-  };
-  const onCompositionEnd = (event: CompositionEvent) => {
-    composing = false;
-    const text = event.data ?? input.value;
-    input.value = '';
-    const chars = Array.from(text);
-    // The browser host settles every edit in promise callbacks, so one macrotask
-    // between characters lets each edit land before the next one is sent.
-    delivery = delivery.then(async () => {
-      for (const char of chars) {
-        if (stopped) return;
-        driver.dispatch({ type: 'key', key: char, ctrl: false, alt: false, shift: false });
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-      }
-    });
-  };
-  const onInput = () => {
-    if (!composing) input.value = '';
-  };
-  const forwardFocus = () => input.focus();
-  canvas.addEventListener('keydown', onKeyDown);
-  canvas.addEventListener('focus', forwardFocus);
-  canvas.addEventListener('mousedown', forwardFocus);
-  input.addEventListener('keydown', onKeyDown);
-  input.addEventListener('compositionstart', onCompositionStart);
-  input.addEventListener('compositionend', onCompositionEnd);
-  input.addEventListener('input', onInput);
+  const detachInput = attachBrowserInput(container, canvas, driver);
   return {
     setFile(filePath, content, fileOpts) {
       fsBundle.setFile(filePath, content, fileOpts);
@@ -303,15 +340,8 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     getFile: (filePath) => fsBundle.getFile(filePath)?.content,
     paint: driver.paint,
     stop() {
-      stopped = true;
       driver.stop();
-      canvas.removeEventListener('keydown', onKeyDown);
-      canvas.removeEventListener('focus', forwardFocus);
-      canvas.removeEventListener('mousedown', forwardFocus);
-      input.removeEventListener('keydown', onKeyDown);
-      input.removeEventListener('compositionstart', onCompositionStart);
-      input.removeEventListener('compositionend', onCompositionEnd);
-      input.removeEventListener('input', onInput);
+      detachInput();
     },
   };
 }
