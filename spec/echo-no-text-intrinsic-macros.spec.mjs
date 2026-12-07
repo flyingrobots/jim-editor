@@ -255,3 +255,18 @@ test('a rebound workspace package name is not matched to the catalogue by name',
   });
   assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/x.rs']);
 });
+
+// CodeRabbit on #598: a glob from a rebound workspace name is unknown, so a
+// bare call it could supply is not matched to the catalogue by name.
+test('a bare call under a glob of a rebound workspace name keeps the file scanned', () => {
+  const lock = 'version = 4\n\n[[package]]\nname = "proptest"\nversion = "1.9.0"\n\n'
+    + '[[package]]\nname = "x"\nversion = "0.1.0"\ndependencies = [\n "proptest",\n]\n';
+  const { echo, revision } = fixture({
+    'Cargo.lock': lock,
+    'crates/proptest/Cargo.toml': '[package]\nname = "proptest"\n',
+    'crates/proptest/src/lib.rs': 'pub fn p() {}\n',
+    'crates/x/Cargo.toml': '[package]\nname = "x"\n', 'crates/x/src/x.rs': 'pub fn rope() {}\n',
+    'crates/x/src/lib.rs': `${GENERIC}use ext as proptest;\nuse proptest::*;\npub fn f() { prop_oneof!(x); }\n#[cfg(test)]\nmod x;\n`,
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/x.rs']);
+});

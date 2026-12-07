@@ -213,6 +213,8 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
     if (STD_ROOTS.includes(callee.root)) return !NON_DECLARING_MACROS.has(callee.name);
     if (callee.root !== '' && unknown(callee.root)) return true;
     if (callee.root !== '') return local(callee.root) && !tainted ? could(callee.name, depth, user) : !catalogued(callee, text, user);
+    // A bare call a glob of a rebound workspace name could supply is unknown.
+    if (globRoots(text).some(unknown)) return true;
     const external = new RegExp(`\\buse\\s+(?:::)?([A-Za-z_][A-Za-z0-9_]*)::[^;]*${named(callee.name).source}`, 'u').exec(text);
     if (external !== null && STD_ROOTS.includes(external[1])) return !NON_DECLARING_MACROS.has(callee.name);
     if (external !== null && unknown(external[1])) return true;
