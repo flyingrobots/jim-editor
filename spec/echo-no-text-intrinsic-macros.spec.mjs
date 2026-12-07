@@ -206,3 +206,34 @@ test('a local path to a re-exported external macro or derive keeps the file scan
   assert.deepEqual(kept('use self::m::decl;\npub fn f() { decl!(x); }', 'use ext as e;\npub use e::decl;\n'), scanned);
   assert.deepEqual(kept('use self::m::Debug;\n#[derive(Debug)]\nstruct S;', 'extern crate ext as e;\npub use e::Debug;\n'), scanned);
 });
+
+// #498: a root naming a workspace package names that package only when the
+// file does not rebind it: an inline module or an `as` binding with the same
+// name can route the call to another crate's macro.
+test('a workspace package name rebound locally is not trusted as that package', () => {
+  const rope = 'pub fn rope() {}\n';
+  const cases = [
+    `${GENERIC}mod h { pub use ext::decl; }\nh::decl!(x);\n#[cfg(test)]\nmod x;\n`,
+    `${GENERIC}use ext as h;\nh::decl!(x);\n#[cfg(test)]\nmod x;\n`,
+    `${GENERIC}extern crate ext as h;\nh::decl!(x);\n#[cfg(test)]\nmod x;\n`,
+  ];
+  for (const source of cases) {
+    const { echo, revision } = fixture({
+      'crates/h/Cargo.toml': '[package]\nname = "h"\n',
+      'crates/h/src/lib.rs': 'macro_rules! decl { ($e:ident) => { let _ = 1; } }\n',
+      'crates/x/Cargo.toml': '', 'crates/x/src/lib.rs': source, 'crates/x/src/x.rs': rope,
+    });
+    assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/x.rs'], source);
+  }
+});
+
+// #498 control: the workspace package named plainly still resolves to its own definition.
+test('a workspace package name that is not rebound still resolves to its definition', () => {
+  const { echo, revision } = fixture({
+    'crates/h/Cargo.toml': '[package]\nname = "h"\n',
+    'crates/h/src/lib.rs': 'macro_rules! decl { ($e:ident) => { let _ = 1; } }\n',
+    'crates/x/Cargo.toml': '', 'crates/x/src/lib.rs': `${GENERIC}h::decl!(x);\n#[cfg(test)]\nmod x;\n`,
+    'crates/x/src/x.rs': 'pub fn rope() {}\n',
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits, []);
+});
