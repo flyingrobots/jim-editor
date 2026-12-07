@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The rope runtime consumer runs again on Echo `d1701c13` (#497). Its link
+  fixture is Echo's current retained package, and the basis-read witness is
+  rebuilt with Ambyte `1f46a521` against Echo's provider, after
+  `rope/probe/BasisRead.edict` moved its `jedit.text@2` import to the current
+  lawpack digest. Echo now admits and runs both. The `edict / replace-range`
+  CI job runs `cargo test --locked --test consumer`, so a stale fixture fails
+  there; the toolchain and build locks carry the new `ci.yml` digest.
+
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return

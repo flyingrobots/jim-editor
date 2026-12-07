@@ -274,6 +274,14 @@ jobs:
           node edict/replace-range/tests/rope-vendor.mjs "$compiler"
           node edict/replace-range/tests/rope-static-bound.mjs "$compiler"
 
+      # #497: the consumer's committed packages must stay admissible on the
+      # pinned Echo; nothing ran this target before, so its fixtures went stale.
+      - name: Run the rope runtime consumer against the pinned Echo
+        working-directory: jedit
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime-target
+        run: cargo +${{ steps.toolchain.outputs.rust_toolchain }} test --locked --manifest-path edict/replace-range/rope/runtime/Cargo.toml --test consumer
+
       - name: Verify the authored bounded read builds to Echo's retained package
         working-directory: jedit
         env:
