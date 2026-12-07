@@ -12,6 +12,12 @@
   also exempted an undeclared `ops/t.rs`. The same scan no longer trusts a
   workspace package name a file rebinds with a same-name `mod`, an `as`
   binding, or a `use` that imports that name from elsewhere (#498).
+  A rebound name also no longer matches a catalogue entry for another crate
+  of the same name. Path evidence ignores attributes inside comments, string
+  literals and macro token bodies, attributes on inline `mod x {}`, and module
+  heads it cannot read whole. `src/lib.rs` and `src/main.rs` count as crate
+  roots only at their package's root, and another attribute containing the
+  word `path` (`#[doc = "path"]`) no longer blocks a test-only declaration.
 
 - The rope runtime consumer runs again on Echo `d1701c13` (#497). Its link
   fixture is Echo's current retained package, and the basis-read witness is
