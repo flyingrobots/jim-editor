@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `TitleScenePreviewInput` is derived from `TITLE_SCENE_PREVIEW_INPUT` instead
+  repeating its entries, with a compile-time witness, so a new catalog item
+  cannot silently drop out of the type (#516).
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return

@@ -50,20 +50,14 @@ export const TITLE_SCENE_PREVIEW_INPUT = Object.freeze({
   ScenePrevious: PREVIEW_INPUT_SCENE_PREVIOUS,
   ObjectNext: PREVIEW_INPUT_OBJECT_NEXT,
   ObjectPrevious: PREVIEW_INPUT_OBJECT_PREVIOUS,
-});
+} as const);
 
+/** Derived from the catalog, so a new entry cannot silently miss this type. */
 export type TitleScenePreviewInput =
-  | typeof PREVIEW_INPUT_TIME_FORWARD
-  | typeof PREVIEW_INPUT_TIME_BACK
-  | typeof PREVIEW_INPUT_CAMERA_ANGLE_LEFT
-  | typeof PREVIEW_INPUT_CAMERA_ANGLE_RIGHT
-  | typeof PREVIEW_INPUT_CAMERA_RADIUS_IN
-  | typeof PREVIEW_INPUT_CAMERA_RADIUS_OUT
-  | typeof PREVIEW_INPUT_THEME_NEXT
-  | typeof PREVIEW_INPUT_THEME_PREVIOUS
-  | typeof PREVIEW_INPUT_RENDER_MODE_NEXT
-  | typeof PREVIEW_INPUT_RENDER_MODE_PREVIOUS
-  | typeof PREVIEW_INPUT_SCENE_NEXT
-  | typeof PREVIEW_INPUT_SCENE_PREVIOUS
-  | typeof PREVIEW_INPUT_OBJECT_NEXT
-  | typeof PREVIEW_INPUT_OBJECT_PREVIOUS;
+  (typeof TITLE_SCENE_PREVIEW_INPUT)[keyof typeof TITLE_SCENE_PREVIEW_INPUT];
+
+/** Compile-time witness: every catalog key maps to a member of the input type. */
+export const TITLE_SCENE_PREVIEW_INPUT_CATALOG_WITNESS: Readonly<
+  Record<keyof typeof TITLE_SCENE_PREVIEW_INPUT, TitleScenePreviewInput>
+> = TITLE_SCENE_PREVIEW_INPUT;
+
