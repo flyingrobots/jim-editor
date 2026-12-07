@@ -3,8 +3,9 @@
 ## Unreleased
 
 - The text-edit algebra design note defines receipts as `TickReceipt`, states the
-  logical-edit versus Echo-admission boundary, and labels `ReplaceRangeAsTick`
-  and the runtime sketch as conceptual (#537).
+  logical-edit versus Echo-admission boundary, links `TickReceipt` and the
+  generated `ReplaceRangeAsTick` contract to their owners, and labels the
+  runtime sketch as conceptual (#537).
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return

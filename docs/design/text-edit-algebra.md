@@ -100,7 +100,8 @@ whole-file snapshots forward forever.
 - `Fragment`: persistent rope fragment used as inserted material.
 - `Anchor`: logical point or interval with bias and stickiness policy.
 - `Tick`: canonical causal-history append boundary in Echo.
-- `TickReceipt`: minimal transition receipt emitted from a materialized tick.
+- [`TickReceipt`](https://github.com/flyingrobots/echo/blob/main/crates/warp-core/src/receipt.rs):
+  minimal transition receipt emitted from a materialized tick.
   Every use of "receipt" in this document means a `TickReceipt`.
 - `EditGroup`: editor-facing grouping over one or more ticks for undo/history.
 - `Strand`: alternate head over shared ancestry.
@@ -219,9 +220,14 @@ the compiler already knows which rope nodes a future edit will touch.
 
 Boundary: `ReplaceRange` is the logical edit, a pure description of a change to
 a rope root. Scheduler admission is separate and Echo-owned: Echo admits the
-edit as one tick and emits the `TickReceipt`. This document uses
-`ReplaceRangeAsTick` only as a conceptual name for that composition. It is not
-an executable identifier.
+edit as one tick and emits the
+[`TickReceipt`](https://github.com/flyingrobots/echo/blob/main/crates/warp-core/src/receipt.rs).
+The composition has an executable form: the generated Echo contract defines
+`ReplaceRangeAsTickInput` and `pack_replace_range_as_tick_intent`
+([`native/jedit-echo-host/src/generated/contract.rs`](../../native/jedit-echo-host/src/generated/contract.rs)),
+and the host submits it
+([`native/jedit-echo-host/src/host.rs`](../../native/jedit-echo-host/src/host.rs)).
+The sketches below stay conceptual.
 
 The real primitive should be:
 
@@ -382,8 +388,8 @@ persistence, and editor integration are not specified yet
 
 ## Suggested Runtime Shapes
 
-Illustrative and conceptual: none of these names is an executable identifier,
-and `Receipt` stands for `TickReceipt`.
+Illustrative and conceptual: the sketch is not an executable shape, and its
+`receipts` field holds `TickReceipt` values.
 
 ```text
 BufferWorldline
