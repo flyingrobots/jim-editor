@@ -25,22 +25,45 @@ interface WebBufferState {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-function computeLines(text: string): readonly EchoTextHostWindowLine[] {
-  const parts = text.split('\n');
+/**
+ * Lines of the window [startByte, endByte) in the canonical coordinate, as the
+ * native host reports them: split the window text after each newline, number
+ * lines from the zero-based buffer-relative index of the first one, and report
+ * absolute byte offsets with the line terminator excluded.
+ */
+function computeLines(bytes: Uint8Array, startByte: number, endByte: number): readonly EchoTextHostWindowLine[] {
+  let lineNumber = 0;
+  for (let i = 0; i < startByte; i += 1) if (bytes[i] === NEWLINE) lineNumber += 1;
   const out: EchoTextHostWindowLine[] = [];
-  let byteOffset = 0;
-  for (let i = 0; i < parts.length; i += 1) {
-    const lineText = parts[i] ?? '';
-    const lineBytes = encoder.encode(lineText).byteLength;
+  let segmentStart = startByte;
+  while (segmentStart < endByte) {
+    let newline = segmentStart;
+    while (newline < endByte && bytes[newline] !== NEWLINE) newline += 1;
     out.push({
-      lineNumber: i + 1,
-      startByte: byteOffset,
-      endByte: byteOffset + lineBytes,
-      text: lineText,
+      lineNumber,
+      startByte: segmentStart,
+      endByte: newline,
+      text: decoder.decode(bytes.subarray(segmentStart, newline)),
     });
-    byteOffset += lineBytes + 1;
+    lineNumber += 1;
+    segmentStart = newline + 1;
   }
   return out;
+}
+
+const NEWLINE = 0x0a;
+
+function isCharBoundary(bytes: Uint8Array, offset: number): boolean {
+  if (offset <= 0 || offset >= bytes.length) return true;
+  return ((bytes[offset] ?? 0) & 0xc0) !== 0x80;
+}
+
+function staleBasisOutcome(requested: string, current: string) {
+  return {
+    kind: EchoTextHostOutcomeKinds.Obstructed,
+    code: 'stale-basis',
+    message: `Requested head ${requested} is not the current head ${current}; the web host keeps no history`,
+  } as const;
 }
 
 function missingBufferOutcome(bufferId: string) {
@@ -99,6 +122,13 @@ async function handleReplaceRange(
   const bytes = encoder.encode(state.text);
   const start = Math.max(0, Math.min(bytes.length, request.startByte));
   const end = Math.max(start, Math.min(bytes.length, request.endByte));
+  if (!isCharBoundary(bytes, start) || !isCharBoundary(bytes, end)) {
+    return {
+      kind: EchoTextHostOutcomeKinds.Obstructed,
+      code: 'non-char-boundary',
+      message: `Edit range ${start}..${end} splits a UTF-8 character`,
+    } as const;
+  }
   state.text = `${decoder.decode(bytes.subarray(0, start))}${request.insertText}${decoder.decode(bytes.subarray(end))}`;
   state.version += 1;
   state.tick = seq;
@@ -125,6 +155,7 @@ async function handleDeclareCheckpoint(
 ): Promise<EchoTextHostCheckpointOutcome> {
   const state = store.byId.get(request.bufferId);
   if (!state) return missingBufferOutcome(request.bufferId);
+  if (request.basisHeadId !== state.headId) return staleBasisOutcome(request.basisHeadId, state.headId);
   const seq = store.nextSeq();
   const byteLength = encoder.encode(state.text).byteLength;
   return {
@@ -152,9 +183,12 @@ async function handleObserveWindow(
 ): Promise<EchoTextHostObserveOutcome> {
   const state = store.byId.get(request.bufferId);
   if (!state) return missingBufferOutcome(request.bufferId);
+  if (request.basisHeadId !== state.headId) return staleBasisOutcome(request.basisHeadId, state.headId);
   const bytes = encoder.encode(state.text);
-  const startByte = Math.max(0, Math.min(bytes.length, request.startByte));
-  const endByte = Math.max(startByte, Math.min(bytes.length, request.endByte, startByte + request.maxBytes));
+  let startByte = Math.max(0, Math.min(bytes.length, request.startByte));
+  while (!isCharBoundary(bytes, startByte)) startByte += 1;
+  let endByte = Math.max(startByte, Math.min(bytes.length, request.endByte, startByte + request.maxBytes));
+  while (endByte > startByte && !isCharBoundary(bytes, endByte)) endByte -= 1;
   const sliceText = decoder.decode(bytes.subarray(startByte, endByte));
   return {
     kind: EchoTextHostOutcomeKinds.Observed,
@@ -170,7 +204,7 @@ async function handleObserveWindow(
     startByte,
     endByte,
     text: sliceText,
-    lines: computeLines(sliceText),
+    lines: computeLines(bytes, startByte, endByte),
     support: [],
     resolvedWorldlineTick: state.tick,
     commitHash: state.headId,

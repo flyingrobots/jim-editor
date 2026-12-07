@@ -116,4 +116,91 @@ describe('web adapters', () => {
       assert.deepEqual(offenders, []);
     });
   });
+
+  describe('web Echo host window, boundary and basis contract', () => {
+    async function openText(text) {
+      const host = createWebEchoHost();
+      const opened = await host.openBuffer({
+        bufferKey: 'k',
+        initialText: text,
+        projectionPath: '/w/a.txt',
+        hostBasis: { kind: 'missing' },
+      });
+      assert.equal(opened.kind, 'opened');
+      return { host, opened };
+    }
+
+    it('reports buffer-relative zero-based lines and absolute byte offsets (#500)', async () => {
+      const { host, opened } = await openText('a\u00e9\n\u03b2\u03b3\nlast');
+      const all = await host.observeWindow({
+        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 64, maxBytes: 64,
+      });
+      assert.deepEqual(
+        all.lines.map((l) => [l.lineNumber, l.startByte, l.endByte, l.text]),
+        [[0, 0, 3, 'a\u00e9'], [1, 4, 8, '\u03b2\u03b3'], [2, 9, 13, 'last']],
+      );
+      const tail = await host.observeWindow({
+        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 4, endByte: 64, maxBytes: 64,
+      });
+      assert.deepEqual(
+        tail.lines.map((l) => [l.lineNumber, l.startByte, l.endByte]),
+        [[1, 4, 8], [2, 9, 13]],
+      );
+    });
+
+    it('refuses an edit that splits a multibyte character and keeps the text (#519)', async () => {
+      const { host, opened } = await openText('a\u00e9b');
+      const split = await host.replaceRange({
+        bufferId: opened.bufferId, startByte: 2, endByte: 3, insertText: 'X',
+      });
+      assert.equal(split.kind, 'obstructed');
+      assert.equal(split.code, 'non-char-boundary');
+      const ok = await host.replaceRange({
+        bufferId: opened.bufferId, startByte: 1, endByte: 3, insertText: '\u00e8',
+      });
+      assert.equal(ok.kind, 'applied');
+      const seen = await host.observeWindow({
+        bufferId: opened.bufferId, basisHeadId: ok.headId, startByte: 0, endByte: 64, maxBytes: 64,
+      });
+      assert.equal(seen.text, 'a\u00e8b');
+    });
+
+    it('trims a size-limited observation to character boundaries with matching coordinates (#519)', async () => {
+      const { host, opened } = await openText('a\u00e9\u00e9');
+      const seen = await host.observeWindow({
+        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 64, maxBytes: 4,
+      });
+      assert.equal(seen.text, 'a\u00e9');
+      assert.equal(seen.startByte, 0);
+      assert.equal(seen.endByte, 3);
+      const inner = await host.observeWindow({
+        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 2, endByte: 64, maxBytes: 64,
+      });
+      assert.equal(inner.startByte, 3);
+      assert.equal(inner.text, '\u00e9');
+    });
+
+    it('refuses a checkpoint or observation against a head that is not current (#520)', async () => {
+      const { host, opened } = await openText('abc');
+      const applied = await host.replaceRange({
+        bufferId: opened.bufferId, startByte: 0, endByte: 0, insertText: 'x',
+      });
+      const stale = await host.declareCheckpoint({
+        bufferId: opened.bufferId, basisHeadId: opened.headId, reason: 'manual-save',
+      });
+      assert.equal(stale.kind, 'obstructed');
+      assert.equal(stale.code, 'stale-basis');
+      const staleRead = await host.observeWindow({
+        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 8, maxBytes: 8,
+      });
+      assert.equal(staleRead.kind, 'obstructed');
+      assert.equal(staleRead.code, 'stale-basis');
+      const current = await host.declareCheckpoint({
+        bufferId: opened.bufferId, basisHeadId: applied.headId, reason: 'manual-save',
+      });
+      assert.equal(current.kind, 'checkpoint-declared');
+      assert.equal(current.basisHeadId, applied.headId);
+      assert.equal(current.basisByteLength, 4);
+    });
+  });
 });
