@@ -147,6 +147,9 @@ jobs:
       - name: Run quality gate
         run: npm run quality
 
+      - name: Check the generated locale catalog matches the authored translations
+        run: npm run i18n:check
+
       - name: Verify the bounded-read chain is wired into the required checks
         run: node --test edict/bounded-read/tests/ci-wiring.spec.mjs
 
