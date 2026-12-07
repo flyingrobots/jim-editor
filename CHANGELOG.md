@@ -23,9 +23,12 @@
   `#![path = ...]`, gives no path evidence, and a bare macro call under a
   glob import of a rebound workspace name keeps the crate scanned.
   Inner attributes are read with bracket nesting, so `#![doc = concat!["a"]]`
-  cannot hide a later `#![path]` (closes #613), and a `path` attribute written
-  flush against `mod` (`]mod t;`, `]pub mod t;`) still overrides the default
-  declaration.
+  cannot hide a later `#![path]` (closes #613). A `mod name;` declaration's
+  attributes are read back from `mod` over its visibility with delimiters
+  balanced and comments and literals skipped, so a `path` attribute overrides
+  the default declaration in any spacing or order (`]pub(crate)mod t;`,
+  `#[path = ..]#[doc = concat!["x"]]mod t;`), and attributes the scan cannot
+  read keep the file scanned.
 
 - CI hardening (#533): the workflow token is `contents: read`, every action
   is pinned to a commit SHA with its release in a comment, and every checkout
