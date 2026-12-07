@@ -126,3 +126,74 @@ export function exactPathAttributeTargets(namer, text, isCrateRoot = (file) => D
   }
   return targets;
 }
+
+const CLOSE = { ')': '(', ']': '[', '}': '{' };
+
+// The index of the opener matching the closer at `end` of blanked `code`, or -1.
+function openerBefore(code, end) {
+  const stack = [];
+  for (let index = end; index >= 0; index -= 1) {
+    const character = code[index];
+    if (CLOSE[character] !== undefined) stack.push(CLOSE[character]);
+    else if (character === '(' || character === '[' || character === '{') {
+      if (stack.pop() !== character) return -1;
+      if (stack.length === 0) return index;
+    }
+  }
+  return -1;
+}
+
+// The start of the visibility before `end` (exclusive) of blanked `code`, or `end` when there is none.
+function visibilityStart(code, end) {
+  let at = end;
+  while (at > 0 && /\s/.test(code[at - 1])) at -= 1;
+  if (code[at - 1] === ')') {
+    const open = openerBefore(code, at - 1);
+    if (open < 0) return -1;
+    let word = open;
+    while (word > 0 && /\s/.test(code[word - 1])) word -= 1;
+    return code.slice(word - 3, word) === 'pub' && !/[A-Za-z0-9_]/.test(code[word - 4] ?? '') ? word - 3 : end;
+  }
+  return code.slice(at - 3, at) === 'pub' && !/[A-Za-z0-9_]/.test(code[at - 4] ?? '') ? at - 3 : end;
+}
+
+/**
+ * The outer attributes of the `mod` keyword at `start` of `text`, read back
+ * over an optional visibility with balanced delimiters and literals and
+ * comments blanked; null when the text before them is not an item boundary
+ * (`;`, `{`, `}`, an inner attribute, or the file start), so the caller
+ * cannot tell what the declaration carries.
+ */
+function outerAttributes(code, start) {
+  const attributes = [];
+  let at = visibilityStart(code, start);
+  if (at < 0) return null;
+  for (;;) {
+    while (at > 0 && /\s/.test(code[at - 1])) at -= 1;
+    if (at === 0 || ';{}'.includes(code[at - 1])) return attributes;
+    if (code[at - 1] !== ']') return null;
+    const open = openerBefore(code, at - 1);
+    if (open < 0) return null;
+    let hash = open;
+    while (hash > 0 && /\s/.test(code[hash - 1])) hash -= 1;
+    if (code[hash - 1] === '!') return attributes;
+    if (code[hash - 1] !== '#') return null;
+    attributes.push(code.slice(hash - 1, at));
+    at = hash - 1;
+  }
+}
+
+/**
+ * True when `text` holds an out-of-line `mod name;` whose attributes the
+ * scan can read and none of which is a `path` attribute (directly or through
+ * `cfg_attr`), so it loads the default file. Unreadable attributes do not count.
+ */
+export function declaresDefaultModule(text, name) {
+  const code = blankLiterals(text);
+  const declaration = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}\\s*;`, 'g');
+  for (const match of code.matchAll(declaration)) {
+    const attributes = outerAttributes(code, match.index + match[1].length);
+    if (attributes !== null && !attributes.some((attribute) => /\bpath\s*=/.test(attribute))) return true;
+  }
+  return false;
+}

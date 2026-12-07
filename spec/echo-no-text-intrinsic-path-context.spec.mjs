@@ -116,7 +116,12 @@ test('a commented-out path attribute does not block a test-only module', () => {
 // CodeRabbit on #598: a `path` attribute written flush against `mod` still
 // overrides the default declaration, so the default file stays scanned.
 test('a path attribute with no space before mod does not declare the default file', () => {
-  for (const declaration of ['#[cfg(test)]#[path = "alt.rs"]mod t;', '#[cfg(test)]#[path = "alt.rs"]pub mod t;']) {
+  const declarations = [
+    '#[cfg(test)]#[path = "alt.rs"]mod t;', '#[cfg(test)]#[path = "alt.rs"]pub mod t;',
+    '#[cfg(test)]#[path = "alt.rs"]pub(crate)mod t;', '#[cfg(test)]#[path = "alt.rs"]#[doc = concat!["x"]]mod t;',
+    '#[cfg(test)]\n#[path = "alt.rs"]\n#[doc = concat!["x"]]\npub(in crate::a) mod t;',
+  ];
+  for (const declaration of declarations) {
     const { echo, revision } = fixture({
       'crates/x/Cargo.toml': '',
       'crates/x/src/lib.rs': `${GENERIC}${declaration}\n`,

@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { MACRO_CATALOGUE, catalogueResolver, crateNames } from './echo-macro-catalogue.mjs';
-import { exactPathAttributeTargets } from './rust-module-context.mjs';
+import { declaresDefaultModule, exactPathAttributeTargets } from './rust-module-context.mjs';
 import { externalReexports, macroDefinitions, mayDeclareModules, moduleMacroResolver } from './echo-macro-resolver.mjs';
 
 export { exactPathAttributeTargets };
@@ -292,8 +292,6 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
   // modules from its own directory, like `lib.rs`.
   parents.push(...rootsIn(dir));
   // A `mod` under a `path` attribute loads the named file, not this one (#527).
-  // The lookbehind sits after the boundary, so `]mod t;` and `]pub mod t;` count.
-  const declaration = new RegExp(`(^|[^A-Za-z0-9_])(?<!#\\s*\\[\\s*(?:cfg_attr\\s*\\([^\\]]*?,\\s*)?path\\s*=[^\\]]*\\](?:\\s*#\\s*\\[[^\\]]*\\])*\\s*(?:pub(?:\\([^)]*\\))?\\s+)?)mod\\s+${name}\\s*;`);
   const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
   let declared = false;
   for (const candidate of parents) {
@@ -303,9 +301,9 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
     const production = productionText(source);
     if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
     if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn, pathDeclared)) return false;
-    // Comments are stripped (test items kept), so a commented-out `path`
-    // attribute does not override the default declaration.
-    if (declaration.test(productionText(source, false))) declared = true;
+    // Attributes are read with delimiters balanced and comments and literals
+    // blanked, so a commented-out `path` does not override the declaration.
+    if (declaresDefaultModule(source, name)) declared = true;
   }
   if (pathDeclared(file)) declared = true;
   memo.set(file, declared);
