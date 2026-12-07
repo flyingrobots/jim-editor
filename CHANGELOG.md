@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `npm run build:web` builds the browser bundle from source with a pinned
+  esbuild and no `cargo` step (#615, refs #442). `docs/browser-bundle.md`
+  records the command.
+
 - The browser Echo host follows the canonical window and basis contract
   (#500, #519, #520, #501). Window lines are zero-based buffer-relative indices
   with absolute byte offsets, not display-derived one-based rows, with native's
