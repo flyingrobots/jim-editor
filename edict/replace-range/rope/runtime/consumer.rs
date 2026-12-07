@@ -12,7 +12,7 @@ use warp_core::edict_pure::EvaluationLimits;
 use warp_core::{EdgeKey, NodeId, TypeId, WarpId};
 
 const LINK_PACKAGE: &str = include_str!("fixtures/link-executable-operation-package.hex");
-const LINK_PIN: &str = "31c092bec1c0b3a061232e01ab0fa2943469f22324f5e240f2d30d6fb1dbe4c1";
+const LINK_PIN: &str = "a99b94b381afe32a8efc869346413f4c2949c318893659759d83885f359ae786";
 const WARP: WarpId = WarpId([0x61; 32]);
 const NODE_TYPE: TypeId = TypeId([0x6b; 32]);
 const PORTAL_TYPE: TypeId = TypeId([0x6c; 32]);
@@ -111,7 +111,7 @@ fn the_consumer_runs_an_admitted_public_effect_package_end_to_end() {
 }
 
 const WITNESS_PACKAGE: &str = include_str!("fixtures/basis-read-executable-operation-package.hex");
-const WITNESS_PIN: &str = "130226c227600e0f61ead413d65bdea7bcbc43b3efe153d05f8c4644c8fb00c7";
+const WITNESS_PIN: &str = "160e7e8e38849fc251f504f1e581942e01863a62dac255e66a198af550046d08";
 const MIDDLE_ASCII_INSERT: &str = include_str!("fixtures/middle-ascii-insert.case.json");
 /// The jedit.text@2 reference step ceiling and the Echo effect allocation ceiling.
 const REFERENCE_STEPS: u64 = 9_007_199_254_740_991;
