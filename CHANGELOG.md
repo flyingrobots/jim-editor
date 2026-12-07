@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The browser Echo host follows the canonical window and basis contract
+  (#500, #519, #520, #501). Window lines are zero-based buffer-relative indices
+  with absolute byte offsets, not display-derived one-based rows; an edit that
+  splits a multibyte character is refused (`non-char-boundary`); a size-limited
+  observation trims its edges to character boundaries and reports matching
+  coordinates; a checkpoint or observation against a head that is not current
+  is refused (`stale-basis`). `docs/echo-application-hosting-guide.md` now
+  names the authority and the temporary behavior of the browser stand-in.
+
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return

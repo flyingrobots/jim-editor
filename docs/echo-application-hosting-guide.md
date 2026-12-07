@@ -274,3 +274,29 @@ The planned migration is:
 The acceptance bar is not an Echo-shaped interface. Every user-visible text
 transition and authoritative reading must be supported by first-class
 witnessed Echo history.
+
+## Browser host: authority and temporary behavior
+
+The browser build (`src/adapters/web/web-echo-host.ts`) does not run Echo. It
+is a single-process, in-memory stand-in that implements the same
+`EchoTextContractHostPort` so the workspace code path is the production one.
+
+- **Authority.** The canonical authority for document state and edits is
+  Echo's admitted history, reached through the native host. In the browser the
+  stand-in `WebBufferState` is the only copy and is a temporary mirror of that
+  authority, not a second authority. It owns no semantics the contract does
+  not state.
+- **Receipts.** A browser edit returns `receiptId`, `admittedTickId`,
+  `headId` and `bufferVersion` derived from one local sequence. They identify
+  one in-process transition (`web-rcpt-N`, `web-tick-N`, `head-N`); they are
+  not Echo receipts and prove nothing outside the page. A real Echo host maps
+  the same fields to a witnessed tick receipt and the post-tick head.
+- **Coordinates.** Window lines use the canonical coordinate: a zero-based,
+  buffer-relative line index and absolute byte offsets. Edits and observations
+  refuse or trim at UTF-8 character boundaries (`non-char-boundary`; window
+  edges move inward).
+- **Basis.** The host keeps no history. A checkpoint or observation against any
+  head other than the current one is refused with `stale-basis`.
+- **Retirement.** The stand-in is deleted when the browser build mounts the
+  native host's wasm or remote counterpart; until then its behavior is pinned
+  by `tests/web-adapters.spec.mjs`.
