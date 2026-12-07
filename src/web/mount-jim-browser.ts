@@ -150,13 +150,31 @@ function gridSize(container: HTMLElement): { columns: number; rows: number } {
   };
 }
 
+function observeGrid(
+  container: HTMLElement,
+  initial: { columns: number; rows: number },
+  dispatch: (msg: WorkspaceRuntimeMsg) => void,
+): ResizeObserver | undefined {
+  if (typeof ResizeObserver === 'undefined') return undefined;
+  let last = initial;
+  const observer = new ResizeObserver(() => {
+    const next = gridSize(container);
+    if (next.columns === last.columns && next.rows === last.rows) return;
+    last = next;
+    dispatch({ type: 'resize', columns: next.columns, rows: next.rows });
+  });
+  observer.observe(container);
+  return observer;
+}
+
 export function mountJimBrowser(container: HTMLElement, options: MountJimBrowserOptions): JimBrowserHandle {
   const fsBundle = createWebFileSystem(options.files, { storage: options.storage, onSave: options.onSave });
+  const grid = gridSize(container);
   const canvas = createCanvasElement(container);
   const deps = createWebWorkspaceDependencies({
     fsBundle,
-    initialColumns: gridSize(container).columns,
-    initialRows: gridSize(container).rows,
+    initialColumns: grid.columns,
+    initialRows: grid.rows,
     initialWorkingDirectory: options.workingDirectory ?? '/workspace',
     onBufferChanged: (path, text) => {
       if (path) options.onChange?.(path, text);
@@ -169,17 +187,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     driver.dispatch(mapDomKey(event));
   };
   canvas.addEventListener('keydown', onKeyDown);
-  let lastGrid = gridSize(container);
-  const observer =
-    typeof ResizeObserver === 'undefined'
-      ? undefined
-      : new ResizeObserver(() => {
-          const grid = gridSize(container);
-          if (grid.columns === lastGrid.columns && grid.rows === lastGrid.rows) return;
-          lastGrid = grid;
-          driver.dispatch({ type: 'resize', columns: grid.columns, rows: grid.rows });
-        });
-  observer?.observe(container);
+  const observer = observeGrid(container, grid, driver.dispatch);
   return {
     setFile(filePath, content, fileOpts) {
       fsBundle.setFile(filePath, content, fileOpts);
