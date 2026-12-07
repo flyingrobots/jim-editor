@@ -292,7 +292,8 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
   // modules from its own directory, like `lib.rs`.
   parents.push(...rootsIn(dir));
   // A `mod` under a `path` attribute loads the named file, not this one (#527).
-  const declaration = new RegExp(`(?<!#\\s*\\[\\s*(?:cfg_attr\\s*\\([^\\]]*?,\\s*)?path\\s*=[^\\]]*\\](?:\\s*#\\s*\\[[^\\]]*\\])*\\s*(?:pub(?:\\([^)]*\\))?\\s+)?)(^|[^A-Za-z0-9_])mod\\s+${name}\\s*;`);
+  // The lookbehind sits after the boundary, so `]mod t;` and `]pub mod t;` count.
+  const declaration = new RegExp(`(^|[^A-Za-z0-9_])(?<!#\\s*\\[\\s*(?:cfg_attr\\s*\\([^\\]]*?,\\s*)?path\\s*=[^\\]]*\\](?:\\s*#\\s*\\[[^\\]]*\\])*\\s*(?:pub(?:\\([^)]*\\))?\\s+)?)mod\\s+${name}\\s*;`);
   const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
   let declared = false;
   for (const candidate of parents) {

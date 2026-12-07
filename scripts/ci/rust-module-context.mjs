@@ -8,8 +8,8 @@ import path from 'node:path';
 // A `cfg_attr` path applies only when its predicate holds, which the scan
 // cannot establish, so it is no evidence.
 const PATH_ATTRIBUTE_LITERAL = /#\s*\[\s*path\s*=\s*"([^"\\\n]+)"/g;
-// Inner attributes opening a module body; a `path` among them moves the module.
-const INNER_ATTRIBUTES = /^\s*(?:#\s*!\s*\[[^\]]*\]\s*)*/;
+// An inner attribute's opening `#![`; a `path` among them moves the module.
+const INNER_OPEN = /\s*#\s*!\s*\[/y;
 // Comments and string and char literals; their contents cannot open or close
 // a block, and an attribute inside them is not an attribute.
 const LITERAL = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|[bc]?r(#*)"[\s\S]*?"\1|b?"(?:[^"\\]|\\[\s\S])*"|b?'(?:[^'\\\n]|\\[^\n][^'\n]*)'/g;
@@ -28,6 +28,27 @@ const OPEN = { '{': '}', '(': ')', '[': ']' };
 // `text` with comment and literal contents blanked, so offsets still index `text`.
 function blankLiterals(text) {
   return text.replace(LITERAL, (literal) => literal.replace(/[^\n]/g, ' '));
+}
+
+/**
+ * The inner attributes opening the body at `start` of blanked `code`, read
+ * with bracket nesting (`#![doc = concat!["a"]]`, #613), or null when one is
+ * unterminated.
+ */
+function innerAttributes(code, start) {
+  let text = '';
+  for (let at = start; ;) {
+    INNER_OPEN.lastIndex = at;
+    if (INNER_OPEN.exec(code) === null) return text;
+    let index = INNER_OPEN.lastIndex;
+    for (let depth = 1; depth > 0; index += 1) {
+      if (index >= code.length) return null;
+      if (code[index] === '[') depth += 1;
+      else if (code[index] === ']') depth -= 1;
+    }
+    text += code.slice(at, index);
+    at = index;
+  }
 }
 
 /**
@@ -65,8 +86,8 @@ function moduleContexts(code, offsets) {
     let name = null;
     if (character === '{') {
       const head = INLINE_MODULE.exec(code.slice(boundary, index));
-      const inner = INNER_ATTRIBUTES.exec(code.slice(index + 1))[0];
-      if (head !== null && !/\bpath\b/.test(head[1]) && !/\bpath\b/.test(inner)) name = head[2];
+      const inner = innerAttributes(code, index + 1);
+      if (head !== null && !/\bpath\b/.test(head[1]) && inner !== null && !/\bpath\b/.test(inner)) name = head[2];
       boundary = index + 1;
     }
     stack.push({ close, name });

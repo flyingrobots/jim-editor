@@ -112,3 +112,22 @@ test('a commented-out path attribute does not block a test-only module', () => {
   });
   assert.deepEqual(scanEchoRevision(echo, revision).hits, []);
 });
+
+// CodeRabbit on #598: a `path` attribute written flush against `mod` still
+// overrides the default declaration, so the default file stays scanned.
+test('a path attribute with no space before mod does not declare the default file', () => {
+  for (const declaration of ['#[cfg(test)]#[path = "alt.rs"]mod t;', '#[cfg(test)]#[path = "alt.rs"]pub mod t;']) {
+    const { echo, revision } = fixture({
+      'crates/x/Cargo.toml': '',
+      'crates/x/src/lib.rs': `${GENERIC}${declaration}\n`,
+      'crates/x/src/t.rs': 'pub fn rope() {}\n',
+    });
+    assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/t.rs'], declaration);
+  }
+});
+
+// #613: an inner attribute holding a nested `]` cannot hide a later inner `#![path]`.
+test('an inner path attribute after a nested bracket still marks the module unknown', () => {
+  const text = 'mod inner {\n    #![doc = concat!["a"]]\n    #![path = "alt"]\n    #[cfg(test)]\n    #[path = "t.rs"]\n    mod decoy;\n}\n';
+  assert.deepEqual(targets('crates/x/src/lib.rs', text), []);
+});
