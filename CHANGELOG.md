@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The bounded-read package-chain spec builds its two provider-copy fixtures
+  from `git archive` of the pinned Echo commit, so an object-only source (a
+  bare clone) is enough, and every chain run gets a clean Git environment (no
+  ambient replace-object, directory or config variables). The replacement-ref
+  test now asserts the replacement is live for plain Git, so it exercises the
+  chain's own object admission with the production guard left on (#529).
+
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return
