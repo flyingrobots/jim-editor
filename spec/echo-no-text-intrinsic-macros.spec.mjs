@@ -240,3 +240,18 @@ test('a workspace package name that is not rebound still resolves to its definit
   });
   assert.deepEqual(scanEchoRevision(echo, revision).hits, []);
 });
+
+// #498: a rebound workspace package name is unknown, so a catalogue entry for
+// a different crate of the same name cannot vouch for the call.
+test('a rebound workspace package name is not matched to the catalogue by name', () => {
+  const lock = 'version = 4\n\n[[package]]\nname = "proptest"\nversion = "1.9.0"\n\n'
+    + '[[package]]\nname = "x"\nversion = "0.1.0"\ndependencies = [\n "proptest",\n]\n';
+  const { echo, revision } = fixture({
+    'Cargo.lock': lock,
+    'crates/proptest/Cargo.toml': '[package]\nname = "proptest"\n',
+    'crates/proptest/src/lib.rs': 'macro_rules! prop_oneof { ($e:ident) => { let _ = 1; } }\n',
+    'crates/x/Cargo.toml': '[package]\nname = "x"\n', 'crates/x/src/x.rs': 'pub fn rope() {}\n',
+    'crates/x/src/lib.rs': `${GENERIC}use ext as proptest;\npub fn f() { proptest::prop_oneof!(x); }\n#[cfg(test)]\nmod x;\n`,
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/x.rs']);
+});
