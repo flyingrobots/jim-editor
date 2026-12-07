@@ -102,7 +102,7 @@ describe('browser Echo host: reopen (#505)', () => {
       bufferId: reopened.bufferId,
       basisHeadId: reopened.headId,
       startByte: 0,
-      endByte: 64,
+      endByte: 12,
       maxBytes: 64,
     });
     assert.equal(observed.text, 'type Post {}');
@@ -123,7 +123,7 @@ describe('browser Echo host: reopen (#505)', () => {
       bufferId: edited.bufferId,
       basisHeadId: edited.headId,
       startByte: 0,
-      endByte: 64,
+      endByte: 12,
       maxBytes: 64,
     });
     assert.equal(observed.text, 'type Post {}');
