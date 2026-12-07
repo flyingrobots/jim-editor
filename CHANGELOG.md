@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Graft drawer never returns more lines than its row budget, in loaded,
+  loading and empty views (#532).
 - Translation placeholders expand every occurrence with literal value text
   (#542): a repeated `{name}` is replaced each time, and values such as `$&`
   or `{other}` are never re-expanded. Key bindings that differ only by letter
