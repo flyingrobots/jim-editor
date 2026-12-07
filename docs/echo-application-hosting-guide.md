@@ -286,17 +286,25 @@ is a single-process, in-memory stand-in that implements the same
   stand-in `WebBufferState` is the only copy and is a temporary mirror of that
   authority, not a second authority. It owns no semantics the contract does
   not state.
-- **Receipts.** A browser edit returns `receiptId`, `admittedTickId`,
-  `headId` and `bufferVersion` derived from one local sequence. They identify
-  one in-process transition (`web-rcpt-N`, `web-tick-N`, `head-N`); they are
-  not Echo receipts and prove nothing outside the page. A real Echo host maps
+- **Receipts.** A browser edit returns `receiptId`, `admittedTickId` and
+  `headId` drawn from one host-wide sequence. They identify one in-process
+  transition (`web-rcpt-N`, `web-tick-N`, `head-N`); they are not Echo
+  receipts and prove nothing outside the page. `bufferVersion` is a separate
+  per-buffer counter (1 at open, plus 1 per edit) and cannot be derived from
+  the head id: buffers A and B can both report `bufferVersion` 2, with heads
+  `head-3` and `head-4`. A real Echo host maps
   the same fields to a witnessed tick receipt and the post-tick head.
 - **Coordinates.** Window lines follow native `window_lines`: a zero-based,
   buffer-relative line index, absolute byte offsets, the terminator (`\n`,
-  then one `\r`) excluded from text and `endByte`, and a final empty line when
-  the window is empty or ends in a newline.
+  then one `\r`) excluded from each line's `text` and `endByte`, and a final
+  empty line when the window is empty or ends in a newline. The window's own
+  `text` is the observed bytes unchanged and keeps every terminator, so for
+  `a\r\n` the window text is `a\r\n` while line 0 has text `a` and
+  `endByte` 1. Decoding keeps a U+FEFF anywhere in the text, as native
+  `String::from_utf8` does, so decoded text always matches its byte range.
 - **Windows and edits.** Like native `read_window`, an inverted or over-long
-  window and a start inside a character are refused (`invalid-request`); a
+  window and a nonempty size-bounded window starting inside a character are
+  refused (`invalid-request`); an empty window is valid at any offset; a
   size limit or an end inside a character trims the end to a boundary. An edit
   that splits a character is refused with the same code and consumes no
   sequence number. The vectors in `tests/web-adapters.spec.mjs` are derived by
