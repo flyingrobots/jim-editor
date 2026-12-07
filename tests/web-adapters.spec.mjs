@@ -128,6 +128,28 @@ describe('web adapters', () => {
       }
     });
 
+    it('accepts an empty window inside a character and refuses a nonempty one, as native does (#602)', async () => {
+      for (const [end, max] of [[2, 64], [5, 0]]) {
+        const empty = await observe('a\u00e9\u00e9', 2, end, max);
+        assert.equal(empty.kind, 'observed', `2..${end} max ${max}`);
+        assert.deepEqual([empty.startByte, empty.endByte, empty.text], [2, 2, '']);
+      }
+      const refused = await observe('a\u00e9\u00e9', 2, 5, 1);
+      assert.equal(refused.kind, 'obstructed');
+      assert.equal(refused.code, 'invalid-request');
+    });
+
+    it('keeps a U+FEFF in window, line and edited text so text matches its bytes, as native does (#602)', async () => {
+      const seen = await observe('a\n\ufeffb', 0, 6);
+      assert.equal(seen.text, 'a\n\ufeffb');
+      assert.deepEqual(shape(seen), [[0, 0, 1, 'a'], [1, 2, 6, '\ufeffb']]);
+      const { host, opened } = await openText('\ufeffab');
+      const applied = await host.replaceRange({ bufferId: opened.bufferId, startByte: 4, endByte: 5, insertText: 'X' });
+      assert.equal(applied.byteLength, 5);
+      const after = await host.observeWindow({ bufferId: opened.bufferId, basisHeadId: applied.headId, startByte: 0, endByte: 5, maxBytes: 64 });
+      assert.equal(after.text, '\ufeffaX');
+    });
+
     it('ends a window with the empty line native reports after a trailing newline or for empty text (#500)', async () => {
       assert.deepEqual(shape(await observe('a\n', 0, 2)), [[0, 0, 1, 'a'], [1, 2, 2, '']]);
       assert.deepEqual(shape(await observe('', 0, 0)), [[0, 0, 0, '']]);

@@ -31,7 +31,9 @@ interface WebBufferState {
 const INVALID_REQUEST_CODE = 'invalid-request';
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+// Keep a U+FEFF wherever it sits so decoded text always matches its byte range;
+// native decodes with `String::from_utf8`, which never strips one.
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 
 /**
  * Lines of the window [startByte, endByte), as native `window_lines` reports
@@ -77,10 +79,14 @@ function isCharBoundary(bytes: Uint8Array, offset: number): boolean {
   return ((bytes[offset] ?? 0) & 0xc0) !== 0x80;
 }
 
-/** Native `read_window` refuses an inverted or over-long range and a start inside a character. */
-function windowRefusal(bytes: Uint8Array, startByte: number, endByte: number) {
+/**
+ * Native `read_window` refuses an inverted or over-long range, and a start
+ * inside a character only when the size-bounded window is nonempty; an empty
+ * window is valid at any offset.
+ */
+function windowRefusal(bytes: Uint8Array, startByte: number, endByte: number, boundedEnd: number) {
   const outOfRange = startByte < 0 || startByte > endByte || endByte > bytes.length;
-  if (!outOfRange && isCharBoundary(bytes, startByte)) return undefined;
+  if (!outOfRange && (boundedEnd <= startByte || isCharBoundary(bytes, startByte))) return undefined;
   return {
     kind: EchoTextHostOutcomeKinds.Obstructed,
     code: 'invalid-request',
@@ -255,11 +261,12 @@ async function handleObserveWindow(
   if (!state) return missingBufferOutcome(request.bufferId);
   if (request.basisHeadId !== state.headId) return staleBasisOutcome(request.basisHeadId, state.headId);
   const bytes = encoder.encode(state.text);
-  const refused = windowRefusal(bytes, request.startByte, request.endByte);
-  if (refused) return refused;
   const startByte = request.startByte;
+  const boundedEnd = Math.min(request.endByte, startByte + request.maxBytes);
+  const refused = windowRefusal(bytes, startByte, request.endByte, boundedEnd);
+  if (refused) return refused;
   // Like native, a size limit or a request end inside a character trims the end to a boundary.
-  let endByte = Math.min(request.endByte, startByte + request.maxBytes);
+  let endByte = boundedEnd;
   while (endByte > startByte && !isCharBoundary(bytes, endByte)) endByte -= 1;
   const sliceText = decoder.decode(bytes.subarray(startByte, endByte));
   return {
