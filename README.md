@@ -82,6 +82,7 @@ Start here:
 - `GUIDE.md` — how to run, build, validate, and inspect the Echo cutover posture.
 - `ADVANCED_GUIDE.md` — how the visible editor, projections, and Echo authority fit together.
 - `ARCHITECTURE.md` — the layer rules, dependency graph, and product vocabulary.
+- `docs/browser-demo.md` — the static browser demo page and what it does and does not claim.
 - `docs/jim-component-ownership.md` — who owns what across Jim, Jedit, Ambyte, and Echo, now and in the target.
 - `docs/design/` — active design documents and accepted doctrine.
 - `docs/design/echo-identity-doctrine.md` — canonical Echo identity, scope, and transport doctrine.

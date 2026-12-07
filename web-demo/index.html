@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jim in the browser</title>
+<style>
+  :root {
+    --background: #070a12;
+    --foreground: #e2e8f0;
+    --card: #0d1220;
+    --border: #1e293b;
+    --muted-foreground: #94a3b8;
+    --primary: #7dd3fc;
+    --primary-foreground: #04121c;
+    --radius: 8px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --background: #f8fafc;
+      --foreground: #0f172a;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --muted-foreground: #475569;
+      --primary: #0369a1;
+      --primary-foreground: #ffffff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font: 15px/1.5 system-ui, sans-serif; }
+  header, footer { padding: 12px 16px; border-color: var(--border); }
+  header { border-bottom: 1px solid var(--border); display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 18px; }
+  footer { border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 13px; }
+  footer a { color: var(--primary); margin-right: 12px; }
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px; }
+  .preview-label { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--muted-foreground); font-size: 13px; }
+  #editor { height: min(70vh, 640px); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; position: relative; background: #070a12; }
+  aside { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 16px; align-self: start; }
+  aside h2 { margin: 4px 0 8px; font-size: 17px; }
+  .progress { margin: 0; color: var(--muted-foreground); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .controls { display: flex; gap: 8px; margin-top: 12px; }
+  button { font: inherit; padding: 6px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--foreground); cursor: pointer; }
+  button:hover { background: var(--primary); color: var(--primary-foreground); }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Jim</h1>
+  <span>A modal editor, running in this tab.</span>
+</header>
+<main>
+  <section>
+    <p class="preview-label" role="note">Preview: edits apply to a local preview buffer; Echo admission in the browser is in progress.</p>
+    <div id="editor" aria-label="Jim editor"></div>
+  </section>
+  <aside aria-label="Modal editing tutorial"><div id="tutorial"></div></aside>
+</main>
+<footer>
+  <a href="https://github.com/flyingrobots/jim-editor">Jim source</a>
+  <a href="https://github.com/flyingrobots/echo">Echo source</a>
+  <a href="https://github.com/flyingrobots/jim-editor/blob/main/ARCHITECTURE.md">Architecture</a>
+  <a href="https://github.com/flyingrobots/jim-editor/blob/main/docs/jim-component-ownership.md">Component ownership (docs/jim-component-ownership.md)</a>
+  <a href="https://github.com/flyingrobots/jim-editor/blob/main/docs/design/0163-browser-echo-host.md">Browser host design</a>
+  <span>Demo file: <code>crates/echo-scene-port/src/camera.rs</code> from Echo (Apache-2.0).</span>
+</footer>
+<script type="module" src="./demo.js"></script>
+</body>
+</html>

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A static browser demo page opens Jim into a preloaded Rust file from Echo
+  with a modal-editing tutorial and a plain preview label (#616).
+  `npm run build:site` assembles it. The help text no longer lists undo and
+  redo, which the editor does not provide.
+
 - The browser Echo host follows the canonical window and basis contract
   (#500, #519, #520, #501). Window lines are zero-based buffer-relative indices
   with absolute byte offsets, not display-derived one-based rows, with native's
