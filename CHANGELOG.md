@@ -18,6 +18,10 @@
   heads it cannot read whole. `src/lib.rs` and `src/main.rs` count as crate
   roots only at their package's root, and another attribute containing the
   word `path` (`#[doc = "path"]`) no longer blocks a test-only declaration.
+  A commented-out `path` attribute no longer blocks one either. A
+  `cfg_attr(..., path = ...)` attribute, or a module whose body opens with
+  `#![path = ...]`, gives no path evidence, and a bare macro call under a
+  glob import of a rebound workspace name keeps the crate scanned.
 
 - Title-scene sphere hits solve the full ray quadratic, so a scaled ray
   direction reaches the same world point as the unit ray and a scaled ray
