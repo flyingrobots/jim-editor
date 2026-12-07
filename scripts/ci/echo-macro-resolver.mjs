@@ -160,7 +160,18 @@ function globRoots(text) {
 export function moduleMacroResolver(definitions, catalogued = () => false, workspace = new Set(),
   { reexports = new Set(), externalRoot = (root) => !LOCAL_ROOTS.includes(root) && !workspace.has(root) } = {}) {
   const memo = new Map();
-  const local = (root) => LOCAL_ROOTS.includes(root) || workspace.has(root);
+  // A workspace package name counts only where `text` does not rebind it: a
+  // same-name module, an `as` binding, or a `use` item naming it anywhere but
+  // as its leading segment (`use ext::h;`, `use ext::{h};`), since a local
+  // import shadows the extern prelude (#498). Over-approximates, which only
+  // keeps more files scanned.
+  const rebound = (root, text) => new RegExp(`\\b(?:mod|as)\\s+${root}(?![A-Za-z0-9_])`).test(text)
+    || [...text.matchAll(/\buse\b[^;]*;/g)].some(([item]) => new RegExp(`[^A-Za-z0-9_\\s:]\\s*${root}(?![A-Za-z0-9_])|::\\s*${root}(?![A-Za-z0-9_])`)
+      .test(item.replace(/^use\s*(?:::)?\s*/, ' ')));
+  const localIn = (text) => (root) => LOCAL_ROOTS.includes(root) || (workspace.has(root) && !rebound(root, text));
+  // A rebound workspace name could route to any crate, so it stays unknown:
+  // a catalogue entry for another crate of that name cannot vouch for it.
+  const reboundIn = (text) => (root) => workspace.has(root) && rebound(root, text);
   // A body's paths resolve where it expands, so the invoking package's
   // catalogue applies to them; bare names in a body read no imports.
   const could = (name, depth, user) => {
@@ -176,11 +187,13 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
   };
   const judge = (callee, text, user, depth) => {
     if (callee === null) return true;
+    const local = localIn(text);
+    const unknown = reboundIn(text);
     if (callee.kind === 'attribute' && (callee.root === '' ? BUILTIN_ATTRIBUTES.has(callee.name) : TOOL_ROOTS.has(callee.root))) return false;
     // A glob import from another crate can shadow a standard macro or derive
     // name, and an Echo definition elsewhere in the tree (#489).
     const shadowing = () => globRoots(text).some((root) => !STD_ROOTS.includes(root) && !local(root)
-      && !catalogued({ root, name: callee.name, kind: 'glob' }, text, user));
+      && (unknown(root) || !catalogued({ root, name: callee.name, kind: 'glob' }, text, user)));
     // A built-in derive name counts only when no `use` or glob can rebind it
     // to another derive (#489): each `use` naming it must come from the
     // standard library, or from this crate or workspace when no `pub use` in the tree
@@ -196,11 +209,15 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
     if (callee.kind === 'derive' && BUILTIN_DERIVES.has(callee.name) && (STD_ROOTS.includes(callee.root)
       || (callee.root === '' && !shadowing() && !(tainted && localGlob()) && ![...text.matchAll(/\buse\b[^;]*;/g)]
         .some(([item]) => named(callee.name).test(item) && rebinds(item))))) return false;
-    if (callee.kind !== 'bang') return !catalogued(callee, text, user);
+    if (callee.kind !== 'bang') return (callee.root !== '' && unknown(callee.root)) || !catalogued(callee, text, user);
     if (STD_ROOTS.includes(callee.root)) return !NON_DECLARING_MACROS.has(callee.name);
+    if (callee.root !== '' && unknown(callee.root)) return true;
     if (callee.root !== '') return local(callee.root) && !tainted ? could(callee.name, depth, user) : !catalogued(callee, text, user);
+    // A bare call a glob of a rebound workspace name could supply is unknown.
+    if (globRoots(text).some(unknown)) return true;
     const external = new RegExp(`\\buse\\s+(?:::)?([A-Za-z_][A-Za-z0-9_]*)::[^;]*${named(callee.name).source}`, 'u').exec(text);
     if (external !== null && STD_ROOTS.includes(external[1])) return !NON_DECLARING_MACROS.has(callee.name);
+    if (external !== null && unknown(external[1])) return true;
     if (external !== null && !local(external[1])) return !catalogued(callee, text, user);
     if (tainted && (external !== null || localGlob())) return !catalogued(callee, text, user);
     if (shadowing()) return !catalogued(callee, text, user);
