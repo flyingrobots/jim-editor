@@ -12,11 +12,12 @@
   loads on its own.
 - Integer scene seeds now select checker floor palettes: the integer part
   steps through the palettes and the fractional part picks one as before
-  (#515). Non-negative fractional seeds keep their palette; every integer seed
-  used to get the first palette.
+  (#515). Seeds in [0, 1), including the default 0.5, keep their palette;
+  other seeds may change palette, and every integer seed used to get the
+  first palette.
 - Title-mesh winding validation throws `MeshVertexIndexOutOfRangeError` for a
-  triangle that names a missing vertex, as the mesh ray-hit path does, instead
-  of counting it as zero volume (#513).
+  triangle that names a missing vertex, open or closed mesh, as the mesh
+  ray-hit path does, instead of counting it as zero volume (#513).
 - The startup file drawer spring documents its normalised units and declares
   `STARTUP_FILE_DRAWER_DAMPING_RATIO = 1` (critical damping); a spec steps the
   spring at 60 frames per second and checks it opens without overshoot and

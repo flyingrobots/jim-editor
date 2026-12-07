@@ -41,3 +41,12 @@ test("title mesh winding reports a missing vertex like the ray-hit path does", a
     );
   }
 });
+
+test("title mesh winding rejects a missing vertex on an open mesh", async () => {
+  const winding = await importDist("ui", "title-mesh-winding.js");
+
+  assert.throws(
+    () => winding.validateTitleMeshWinding(TETRAHEDRON_VERTICES.slice(0, 3), [[0, 1, 3]]),
+    (error) => error?.name === "MeshVertexIndexOutOfRangeError",
+  );
+});

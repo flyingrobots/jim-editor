@@ -36,9 +36,23 @@ export function validateTitleMeshWinding(
   vertices: readonly TitleMeshVector3[],
   triangles: readonly TitleMeshTriangle[],
 ): void {
+  rejectMissingVertices(vertices, triangles);
   const edgeWindings = titleMeshEdgeWindings(triangles);
   rejectInconsistentSharedEdges(edgeWindings);
   rejectGloballyInvertedClosedMesh(vertices, triangles, edgeWindings);
+}
+
+function rejectMissingVertices(
+  vertices: readonly TitleMeshVector3[],
+  triangles: readonly TitleMeshTriangle[],
+): void {
+  for (const triangle of triangles) {
+    if (triangle.some((index) => vertices[index] == null)) {
+      throw new MeshVertexIndexOutOfRangeError(
+        "Title mesh vertex index is out of range.",
+      );
+    }
+  }
 }
 
 function rejectInconsistentSharedEdges(

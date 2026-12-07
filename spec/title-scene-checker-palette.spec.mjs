@@ -32,7 +32,7 @@ test("integer scene seeds vary the checker palette across seeds", async () => {
   assert.notDeepEqual(await floorAt(1), await floorAt(2));
 });
 
-test("fractional scene seeds keep their existing checker palette", async () => {
+test("scene seeds in [0, 1) keep their existing checker palette", async () => {
   assert.deepEqual(await floorAt(0.5), await floorAt(3));
   assert.deepEqual(await floorAt(0), await floorAt(6));
 });
