@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `scripts/deps/echo-edict-relock.mjs` now regenerates the schema-2 fixture
+  artifact and its sidecar, and moves the retained-oracle pin
+  `RETAINED_ORACLE_SHA256` to the regenerated oracle (#409). A relock no longer
+  leaves the two schema-2 fixture specs red until someone runs
+  `generate.mts --write` by hand. The 40 retained cases stay frozen: if their
+  digest moves, the relock stops and restores every managed file.
+
 - The ReplaceRange contract now states its supported-input envelope and the
   64-chunk equality limit (#440). A genuine no-op whose range touches more
   than 64 stored leaves is refused as `ClosureInsufficient`; one across 64
