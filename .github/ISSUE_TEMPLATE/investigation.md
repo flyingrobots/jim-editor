@@ -1,7 +1,7 @@
 ---
 name: Investigation
 about: "Use when a system matters but we do not yet know what questions to ask about it."
-labels: lane:inbox, type:spike
+labels: lane:inbox, type:investigation
 ---
 
 ```yaml
