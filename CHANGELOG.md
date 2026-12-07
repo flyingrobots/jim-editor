@@ -26,10 +26,11 @@
 
 - The browser Echo host follows the canonical window and basis contract
   (#500, #519, #520, #501). Window lines are zero-based buffer-relative indices
-  with absolute byte offsets, not display-derived one-based rows; an edit that
-  splits a multibyte character is refused (`non-char-boundary`); a size-limited
-  observation trims its edges to character boundaries and reports matching
-  coordinates; a checkpoint or observation against a head that is not current
+  with absolute byte offsets, not display-derived one-based rows, with native's
+  trailing empty line and carriage-return stripping; an edit that splits a
+  multibyte character, an over-long window and a window starting inside a
+  character are refused (`invalid-request`, as native); a size limit trims the
+  window end to a character boundary and reports matching coordinates; a checkpoint or observation against a head that is not current
   is refused (`stale-basis`). `docs/echo-application-hosting-guide.md` now
   names the authority and the temporary behavior of the browser stand-in.
 

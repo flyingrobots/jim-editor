@@ -26,10 +26,11 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /**
- * Lines of the window [startByte, endByte) in the canonical coordinate, as the
- * native host reports them: split the window text after each newline, number
- * lines from the zero-based buffer-relative index of the first one, and report
- * absolute byte offsets with the line terminator excluded.
+ * Lines of the window [startByte, endByte), as native `window_lines` reports
+ * them: split the window text after each newline, number lines from the
+ * zero-based buffer-relative index of the first one, report absolute byte
+ * offsets with the line terminator (`\n`, then one `\r`) excluded, and end
+ * with an empty line when the window is empty or ends in a newline.
  */
 function computeLines(bytes: Uint8Array, startByte: number, endByte: number): readonly EchoTextHostWindowLine[] {
   let lineNumber = 0;
@@ -39,23 +40,46 @@ function computeLines(bytes: Uint8Array, startByte: number, endByte: number): re
   while (segmentStart < endByte) {
     let newline = segmentStart;
     while (newline < endByte && bytes[newline] !== NEWLINE) newline += 1;
+    const contentEnd = withoutCarriageReturn(bytes, segmentStart, newline);
     out.push({
       lineNumber,
       startByte: segmentStart,
-      endByte: newline,
-      text: decoder.decode(bytes.subarray(segmentStart, newline)),
+      endByte: contentEnd,
+      text: decoder.decode(bytes.subarray(segmentStart, contentEnd)),
     });
     lineNumber += 1;
     segmentStart = newline + 1;
   }
-  return out;
+  return endsWithEmptyLine(bytes, startByte, endByte) ? [...out, { lineNumber, startByte: endByte, endByte, text: '' }] : out;
 }
 
+const CARRIAGE_RETURN = 0x0d;
+
+function endsWithEmptyLine(bytes: Uint8Array, start: number, end: number): boolean {
+  return end === start || bytes[end - 1] === NEWLINE;
+}
+
+function withoutCarriageReturn(bytes: Uint8Array, start: number, end: number): number {
+  return end > start && bytes[end - 1] === CARRIAGE_RETURN ? end - 1 : end;
+}
 const NEWLINE = 0x0a;
 
 function isCharBoundary(bytes: Uint8Array, offset: number): boolean {
   if (offset <= 0 || offset >= bytes.length) return true;
   return ((bytes[offset] ?? 0) & 0xc0) !== 0x80;
+}
+
+/** Native `read_window` refuses an inverted or over-long range and a start inside a character. */
+function windowRefusal(bytes: Uint8Array, startByte: number, endByte: number) {
+  const outOfRange = startByte < 0 || startByte > endByte || endByte > bytes.length;
+  if (!outOfRange && isCharBoundary(bytes, startByte)) return undefined;
+  return {
+    kind: EchoTextHostOutcomeKinds.Obstructed,
+    code: 'invalid-request',
+    message: outOfRange
+      ? `window ${startByte}..${endByte} exceeds ${bytes.length} bytes`
+      : 'window range splits a UTF-8 code point',
+  } as const;
 }
 
 function staleBasisOutcome(requested: string, current: string) {
@@ -118,17 +142,17 @@ async function handleReplaceRange(
 ): Promise<EchoTextHostReplaceOutcome> {
   const state = store.byId.get(request.bufferId);
   if (!state) return missingBufferOutcome(request.bufferId);
-  const seq = store.nextSeq();
   const bytes = encoder.encode(state.text);
   const start = Math.max(0, Math.min(bytes.length, request.startByte));
   const end = Math.max(start, Math.min(bytes.length, request.endByte));
   if (!isCharBoundary(bytes, start) || !isCharBoundary(bytes, end)) {
     return {
       kind: EchoTextHostOutcomeKinds.Obstructed,
-      code: 'non-char-boundary',
+      code: 'invalid-request',
       message: `Edit range ${start}..${end} splits a UTF-8 character`,
     } as const;
   }
+  const seq = store.nextSeq();
   state.text = `${decoder.decode(bytes.subarray(0, start))}${request.insertText}${decoder.decode(bytes.subarray(end))}`;
   state.version += 1;
   state.tick = seq;
@@ -185,9 +209,11 @@ async function handleObserveWindow(
   if (!state) return missingBufferOutcome(request.bufferId);
   if (request.basisHeadId !== state.headId) return staleBasisOutcome(request.basisHeadId, state.headId);
   const bytes = encoder.encode(state.text);
-  let startByte = Math.max(0, Math.min(bytes.length, request.startByte));
-  while (!isCharBoundary(bytes, startByte)) startByte += 1;
-  let endByte = Math.max(startByte, Math.min(bytes.length, request.endByte, startByte + request.maxBytes));
+  const refused = windowRefusal(bytes, request.startByte, request.endByte);
+  if (refused) return refused;
+  const startByte = request.startByte;
+  // Like native, a size limit or a request end inside a character trims the end to a boundary.
+  let endByte = Math.min(request.endByte, startByte + request.maxBytes);
   while (endByte > startByte && !isCharBoundary(bytes, endByte)) endByte -= 1;
   const sliceText = decoder.decode(bytes.subarray(startByte, endByte));
   return {
