@@ -1,6 +1,6 @@
 package jedit.text.basis_read@1;
 
-use lawpack jedit.text@2 digest "sha256:b5e1ce403b2ab9232a9fa3b4eb8de891c099cb97a0d38add498762ff8701d71a" as text;
+use lawpack jedit.text@2 digest "sha256:c3dfe760d8395ce0e1fd5e670784f12e3d7bb9e126a1aef453ac238884ce9e69" as text;
 
 // Runtime-consumer witness: the first DL-0159 step alone. Reads the Buffer
 // atom and its canonicalHead and returns the head it names. It exercises the
