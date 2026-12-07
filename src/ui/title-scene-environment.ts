@@ -39,6 +39,10 @@ export interface TitleSceneEnvironment {
   readonly walls?: readonly TitleSceneWallEnvironment[];
 }
 
+// `color` is the unfaded surface colour. `visibility` is the distance fade
+// (1 for walls, (1 - distance / fadeDistance)^2 for the floor), which the
+// renderer applies exactly once, after lighting, through
+// `titleEnvironmentLitColor`.
 export interface TitleEnvironmentSurfaceHit {
   readonly distance: number;
   readonly point: TitleSceneVector3;
@@ -149,9 +153,8 @@ export function nearestTitleEnvironmentSurfaceHit(
   environment: TitleSceneEnvironment | undefined,
   colors: TitleEnvironmentDefaultColors,
 ): TitleEnvironmentSurfaceHit | undefined {
-  const background = titleSceneBackgroundColor(environment, colors);
   const hits = [
-    floorHit(origin, ray, environment?.floor, colors, background),
+    floorHit(origin, ray, environment?.floor, colors),
     ...(environment?.walls ?? []).map((wall) => wallHit(origin, ray, wall)),
   ].filter(isTitleEnvironmentSurfaceHit);
 
@@ -169,7 +172,6 @@ function floorHit(
   ray: TitleSceneVector3,
   floor: TitleSceneFloorEnvironment | undefined,
   colors: TitleEnvironmentDefaultColors,
-  background: TitleSceneEnvironmentColor,
 ): TitleEnvironmentSurfaceHit | undefined {
   if (!floorCanBeHit(floor, ray)) {
     return undefined;
@@ -187,7 +189,7 @@ function floorHit(
     distance,
     point,
     normal: [0, 1, 0],
-    color: mixColor(background, color, visibility),
+    color,
     receivesFloorEffects: visibility > FLOOR_VISIBILITY_EPSILON,
     visibility,
   };

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- The title floor fade is applied once (#514). Floor hits now carry the
+  unfaded floor colour with their visibility, and `titleEnvironmentLitColor`
+  applies the fade after lighting for both the primary renderer and floor
+  reflections. The primary renderer used to fade twice (visibility squared),
+  so the floor now stays visible farther out; the title visual witness
+  fixture was regenerated for this. Floor reflections keep their single fade,
+  and caustics in them now fade with it.
+- Title allocation facts refuse postures their measurements do not support
+  (#511): `bounded-after-warmup` and `zero-hot-loop` need the allocation
+  measurements that establish them, `allocating` needs a positive
+  measurement, and `unmeasured` cannot carry allocation counts or a positive
+  retained delta. Posture values stay the documented JSON strings.
+
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return
