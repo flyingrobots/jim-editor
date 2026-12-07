@@ -59,3 +59,40 @@ test('a lone request publishes its spans without a second call', async () => {
   assert.equal(cmds.length, 0);
   assert.notEqual(model.sourceHighlight, undefined);
 });
+
+test('a buffer switch after a burst clears the pending flag and discards the late result', async () => {
+  const s = await load();
+  const resolvers = [];
+  const highlighter = {
+    highlight: (input) => new Promise((resolve) => resolvers.push(() => resolve({ path: input.path, partial: false, spans: [{ stale: true }] }))),
+  };
+  const map = (m) => m;
+  const editor = { path: 'a.txt', lines: ['x'], scrollRow: 0 };
+  let model = { sourceHighlightLoading: false, sourceHighlightRequestId: 0 };
+  let cmds;
+  [model, cmds] = s.beginSourceHighlightRefresh(model, editor, { height: 5 }, highlighter, map);
+  const inFlight = cmds[0]();
+  [model] = s.beginSourceHighlightRefresh(model, { ...editor, scrollRow: 2 }, { height: 5 }, highlighter, map);
+  assert.equal(model.sourceHighlightRefreshPending, true);
+  assert.equal(model.sourceHighlight, undefined, 'spans are invalidated while a newer viewport waits');
+
+  [model, cmds] = s.beginSourceHighlightRefresh(model, undefined, { height: 5 }, highlighter, map);
+  assert.equal(model.sourceHighlightRefreshPending, false);
+  assert.equal(cmds.length, 0);
+
+  resolvers[0]();
+  [model, cmds] = s.settleSourceHighlight(model, await inFlight, { editor: undefined, viewport: { height: 5 }, highlighter, mapMessage: map });
+  assert.equal(model.sourceHighlight, undefined, 'the late result of the old buffer is not published');
+  assert.equal(cmds.length, 0);
+});
+
+test('starting a request clears a stale pending flag', async () => {
+  const s = await load();
+  const highlighter = { highlight: async (i) => ({ path: i.path, partial: false, spans: [] }) };
+  const editor = { path: 'a.txt', lines: ['x'], scrollRow: 0 };
+  const [model] = s.beginSourceHighlightRefresh(
+    { sourceHighlightLoading: false, sourceHighlightRequestId: 0, sourceHighlightRefreshPending: true },
+    editor, { height: 5 }, highlighter, (m) => m,
+  );
+  assert.equal(model.sourceHighlightRefreshPending, false);
+});

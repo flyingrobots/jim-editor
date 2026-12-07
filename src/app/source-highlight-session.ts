@@ -45,7 +45,7 @@ export function beginSourceHighlightRefresh<Model extends SourceHighlightState, 
     return [clearSourceHighlight(model), []];
   }
   if (model.sourceHighlightLoading) {
-    return [Object.assign({}, model, { sourceHighlightRefreshPending: true }), []];
+    return [Object.assign({}, model, { sourceHighlight: undefined, sourceHighlightRefreshPending: true }), []];
   }
 
   const requestId = model.sourceHighlightRequestId + 1;
@@ -152,6 +152,7 @@ function clearSourceHighlight<Model extends SourceHighlightState>(model: Model):
     sourceHighlight: undefined,
     sourceHighlightLoading: false,
     sourceHighlightRefreshPending: false,
+    sourceHighlightRequestId: model.sourceHighlightRequestId + 1,
   });
 }
 
@@ -159,6 +160,7 @@ function startSourceHighlight<Model extends SourceHighlightState>(model: Model, 
   return Object.assign({}, model, {
     sourceHighlight: undefined,
     sourceHighlightLoading: true,
+    sourceHighlightRefreshPending: false,
     sourceHighlightRequestId: requestId,
   });
 }

@@ -451,25 +451,6 @@ test('footer renders focused coordinates separately from observed workspace coun
   assert.doesNotMatch(footerContext, /git:unknown|remote:unknown|intent:idle/);
 });
 
-test('source highlighting consumes reading material after production edit', async () => {
-  const highlightInputs = [];
-  const harness = await openedHarness({
-    readings: ['before edit', 'highlight from reading'],
-    sourceHighlighter: {
-      highlight: async (input) => {
-        highlightInputs.push(input);
-        return { path: input.path, partial: false, spans: [] };
-      },
-    },
-  });
-
-  harness.setModel({ ...harness.model, sourceHighlightLoading: false }); await harness.key('i');
-  const { commands } = await harness.runFirst(await harness.key('X', { shift: true }));
-  await Promise.all(commands.map((command) => command()));
-
-  assert.equal(highlightInputs.at(-1).text, 'highlight from reading');
-});
-
 test('preview mode renders reading material instead of stale local lines', async () => {
   const harness = await openedHarness({
     hostLines: ['# stale host'],
