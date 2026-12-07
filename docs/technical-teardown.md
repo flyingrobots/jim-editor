@@ -8,7 +8,7 @@ This teardown contains detailed snapshots of the GraphQL/Wesley compatibility
 implementation. Its TypeScript planners, direct `replaceRangeAsTick` requests,
 native Jim rules, and generated observer plans are migration evidence, not the
 target composition. Final production delivers canonical events to `Jim.edict`;
-Jim-owned Edict lawpacks define application operations and optics; Edict emits
+Jim-owned Ambyte lawpacks define application operations and optics; Ambyte emits
 independently verified generic packages; and Echo supplies only generic runtime
 authority. Generated TypeScript is a codec/transport stub and renderer, not
 Jim. See [ARCHITECTURE.md](../ARCHITECTURE.md) and
