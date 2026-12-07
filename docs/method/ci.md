@@ -37,7 +37,7 @@ Specs that import compiled modules load them through `spec/dist-helpers.mjs`, so
 
 ## Workflow hardening
 
-The workflow token has `contents: read` only, set once at the top; no job widens it. Every action is pinned to a full commit SHA with its release in a trailing comment (`actions/checkout@<sha> # v6.0.2`), and every checkout sets `persist-credentials: false`, because no later step needs git credentials (#533). `spec/ci-workflow-hardening.spec.mjs` enforces all three. To bump an action, resolve the release tag's commit (`git ls-remote https://github.com/actions/<name>.git 'refs/tags/<tag>^{}'`) and update the SHA and comment together.
+The workflow token has `contents: read` only, set once at the top; no job widens it. Every action is pinned to a full commit SHA with its release in a trailing comment (`actions/checkout@<sha> # v6.0.2`), and every checkout sets `persist-credentials: false`, because no later step needs git credentials (#533). `spec/ci-workflow-hardening.spec.mjs` enforces all three. The one exception is `.github/workflows/pages.yml` (owner decision, 2026-12-07, #617): its `deploy` job alone also holds `pages: write` and `id-token: write`, the top level stays `contents: read`, and `spec/pages-workflow-hardening.spec.mjs` checks every workflow against the same pin, credential and permission rules. To bump an action, resolve the release tag's commit (`git ls-remote https://github.com/actions/<name>.git 'refs/tags/<tag>^{}'`) and update the SHA and comment together.
 
 ## Planning rules
 
