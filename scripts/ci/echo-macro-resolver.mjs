@@ -160,7 +160,10 @@ function globRoots(text) {
 export function moduleMacroResolver(definitions, catalogued = () => false, workspace = new Set(),
   { reexports = new Set(), externalRoot = (root) => !LOCAL_ROOTS.includes(root) && !workspace.has(root) } = {}) {
   const memo = new Map();
-  const local = (root) => LOCAL_ROOTS.includes(root) || workspace.has(root);
+  // A workspace package name counts only where `text` does not rebind it with
+  // a same-name module or an `as` binding in a `use` or `extern crate` (#498).
+  const rebound = (root, text) => new RegExp(`\\b(?:mod|as)\\s+${root}(?![A-Za-z0-9_])`).test(text);
+  const localIn = (text) => (root) => LOCAL_ROOTS.includes(root) || (workspace.has(root) && !rebound(root, text));
   // A body's paths resolve where it expands, so the invoking package's
   // catalogue applies to them; bare names in a body read no imports.
   const could = (name, depth, user) => {
@@ -176,6 +179,7 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
   };
   const judge = (callee, text, user, depth) => {
     if (callee === null) return true;
+    const local = localIn(text);
     if (callee.kind === 'attribute' && (callee.root === '' ? BUILTIN_ATTRIBUTES.has(callee.name) : TOOL_ROOTS.has(callee.root))) return false;
     // A glob import from another crate can shadow a standard macro or derive
     // name, and an Echo definition elsewhere in the tree (#489).
