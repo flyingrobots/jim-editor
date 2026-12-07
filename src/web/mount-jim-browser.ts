@@ -1,10 +1,12 @@
-import { type Cell, type Surface } from '@flyingrobots/bijou';
+import { type Surface } from '@flyingrobots/bijou';
 import { type Cmd, type KeyMsg } from '@flyingrobots/bijou-tui';
 import { createWorkspaceRuntime } from '../app/workspace/runtime.js';
+import { createJimBrowserRuntime } from './jim-browser-runtime.js';
 
 type WorkspaceRuntimeMsg = Parameters<ReturnType<typeof createWorkspaceRuntime>['update']>[0];
 
 type WebCmdCapabilities = Parameters<Cmd<WorkspaceRuntimeMsg>>[1];
+import { CELL_H, CELL_W, renderSurfaceToCanvas } from './canvas-presenter.js';
 import { createWebFileSystem, type WebStorageLike } from '../adapters/web/web-filesystem.js';
 import { createWebWorkspaceDependencies } from './web-workspace-deps.js';
 
@@ -28,9 +30,6 @@ export interface JimBrowserHandle {
   stop(): void;
 }
 
-const CELL_W = 8.4;
-const CELL_H = 17;
-
 const KEY_MAP: Readonly<Record<string, string>> = {
   ArrowUp: 'up',
   ArrowDown: 'down',
@@ -46,54 +45,6 @@ const KEY_MAP: Readonly<Record<string, string>> = {
   PageUp: 'pageup',
   PageDown: 'pagedown',
 };
-
-function toCssColor(color: Cell['fg'], fallback?: string): string | undefined {
-  if (typeof color === 'string') return color;
-  if (color && typeof color === 'object' && 'hex' in color) {
-    return String(color.hex);
-  }
-  return fallback;
-}
-
-function drawSurfaceCell(ctx: CanvasRenderingContext2D, cell: Cell, col: number, row: number): void {
-  const x = col * CELL_W;
-  const y = row * CELL_H;
-  const bg = toCssColor(cell.bg);
-  if (bg) {
-    ctx.fillStyle = bg;
-    ctx.fillRect(x, y, CELL_W + 0.5, CELL_H + 0.5);
-  }
-  if (!cell.empty && cell.char && cell.char !== ' ') {
-    ctx.fillStyle = toCssColor(cell.fg, '#e2e8f0') ?? '#e2e8f0';
-    ctx.fillText(cell.char, x, y + 2);
-  }
-}
-
-function sizeCanvasToSurface(canvas: HTMLCanvasElement, surface: Surface, dpr: number): void {
-  const targetW = Math.max(1, Math.floor(surface.width * CELL_W * dpr));
-  const targetH = Math.max(1, Math.floor(surface.height * CELL_H * dpr));
-  if (canvas.width !== targetW || canvas.height !== targetH) {
-    canvas.width = targetW;
-    canvas.height = targetH;
-  }
-}
-
-function renderSurfaceToCanvas(surface: Surface, canvas: HTMLCanvasElement): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  sizeCanvasToSurface(canvas, surface, dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#070a12';
-  ctx.fillRect(0, 0, surface.width * CELL_W, surface.height * CELL_H);
-  ctx.textBaseline = 'top';
-  ctx.font = '13px "JetBrains Mono", "SF Mono", ui-monospace, monospace';
-  for (let row = 0; row < surface.height; row += 1) {
-    for (let col = 0; col < surface.width; col += 1) {
-      drawSurfaceCell(ctx, surface.get(col, row), col, row);
-    }
-  }
-}
 
 function mapDomKey(event: KeyboardEvent): KeyMsg {
   const mapped = KEY_MAP[event.key];
@@ -167,8 +118,9 @@ function createRuntimeDriver(
   const dispatch = (msg: WorkspaceRuntimeMsg) => {
     if (stopped) return;
     const [nextModel, nextCmds] = runtime.update(msg, model);
+    const changed = nextModel !== model;
     model = nextModel;
-    paint();
+    if (changed) paint();
     runCmds(nextCmds);
   };
   const runCmds = (cmdList: readonly Cmd<WorkspaceRuntimeMsg>[]) => {
@@ -190,26 +142,53 @@ function createRuntimeDriver(
   };
 }
 
+// Layout size, not the transformed bounding rectangle: a scaled or rotated
+// container keeps the grid its layout box can hold.
+function gridSize(container: HTMLElement): { columns: number; rows: number } {
+  return {
+    columns: Math.max(40, Math.floor((container.clientWidth || 640) / CELL_W)),
+    rows: Math.max(16, Math.floor((container.clientHeight || 440) / CELL_H)),
+  };
+}
+
+function observeGrid(
+  container: HTMLElement,
+  initial: { columns: number; rows: number },
+  dispatch: (msg: WorkspaceRuntimeMsg) => void,
+): ResizeObserver | undefined {
+  if (typeof ResizeObserver === 'undefined') return undefined;
+  let last = initial;
+  const observer = new ResizeObserver(() => {
+    const next = gridSize(container);
+    if (next.columns === last.columns && next.rows === last.rows) return;
+    last = next;
+    dispatch({ type: 'resize', columns: next.columns, rows: next.rows });
+  });
+  observer.observe(container);
+  return observer;
+}
+
 export function mountJimBrowser(container: HTMLElement, options: MountJimBrowserOptions): JimBrowserHandle {
   const fsBundle = createWebFileSystem(options.files, { storage: options.storage, onSave: options.onSave });
-  const rect = container.getBoundingClientRect();
+  const grid = gridSize(container);
   const canvas = createCanvasElement(container);
   const deps = createWebWorkspaceDependencies({
     fsBundle,
-    initialColumns: Math.max(40, Math.floor((rect.width || 640) / CELL_W)),
-    initialRows: Math.max(16, Math.floor((rect.height || 440) / CELL_H)),
+    initialColumns: grid.columns,
+    initialRows: grid.rows,
     initialWorkingDirectory: options.workingDirectory ?? '/workspace',
     onBufferChanged: (path, text) => {
       if (path) options.onChange?.(path, text);
     },
   });
-  const driver = createRuntimeDriver(createWorkspaceRuntime(deps), canvas);
+  const driver = createRuntimeDriver(createJimBrowserRuntime(deps, { fsBundle, initialFile: options.initialFile }), canvas);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey) return;
     event.preventDefault();
     driver.dispatch(mapDomKey(event));
   };
   canvas.addEventListener('keydown', onKeyDown);
+  const observer = observeGrid(container, grid, driver.dispatch);
   return {
     setFile(filePath, content, fileOpts) {
       fsBundle.setFile(filePath, content, fileOpts);
@@ -219,6 +198,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     paint: driver.paint,
     stop() {
       driver.stop();
+      observer?.disconnect();
       canvas.removeEventListener('keydown', onKeyDown);
     },
   };

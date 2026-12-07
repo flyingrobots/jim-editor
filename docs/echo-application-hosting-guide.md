@@ -1,7 +1,7 @@
 # Echo Application Hosting Guide
 
 This guide records the executable GraphQL/Wesley compatibility corridor and the
-target Edict-native boundary. The compatibility walkthrough is implementation
+target Ambyte-native boundary. The compatibility walkthrough is implementation
 evidence, not the final application composition.
 
 Identity rules are governed by
@@ -11,7 +11,7 @@ Identity rules are governed by
 
 `Jim.edict` is the application and proposes work. Echo owns generic admission,
 scheduling, ticks, receipts, witnessed causal history, recovery, bounded
-program interpretation, and basis-pinned observation. `jedit.text` Edict
+program interpretation, and basis-pinned observation. `jedit.text` Ambyte
 lawpacks own text semantics, composed by `jim.core`. Jedit/Bijou/native code owns terminal and process I/O plus
 rendering. A TypeScript map, queue, runtime, or ledger may neither impersonate
 Echo authority nor interpret Jim commands and choose application operations.
@@ -65,7 +65,7 @@ Echo owns:
 - canonical event interpretation, observation requests, operation intents,
   and outcome or obstruction handling.
 
-`jedit.text` Edict lawpacks own:
+`jedit.text` Ambyte lawpacks own:
 
 - rope, buffer, checkpoint, range, and editor semantics;
 - application fact schemas, identities, results, and typed obstructions;
@@ -85,7 +85,7 @@ The Wesley compatibility package currently supplies:
 - generated mutation-rule and query-observer host helpers;
 - a typed Rust binding around the transitional operation law.
 
-Edict owns the generated semantic boundary:
+Ambyte owns the generated semantic boundary:
 
 - source checking, Core IR, and authority/lawpack closure;
 - target lowering and compiler-produced package construction;
@@ -129,7 +129,7 @@ receipt, graph, or recovery authority.
 
 In current compatibility code, TypeScript and native Rust still derive a Jim
 request before Echo admission. That is migration debt. It must not be widened
-or described as the final Edict design.
+or described as the final Ambyte design.
 
 ## Target Active-Observer Boundary
 
@@ -250,7 +250,7 @@ and clean host shutdown. Its report carries the Echo receipt, admitted tick,
 package artifact, observer plan, reading identity, commit hash, and rope support
 count.
 
-## Edict Convergence
+## Ambyte Convergence
 
 The compatibility corridor is deliberately narrow. Do not restore feature
 parity by widening handwritten Rust operation APIs.
@@ -259,8 +259,8 @@ The planned migration is:
 
 1. Author the persistent-rope `ReplaceRange.edict` in `jedit.text`; the
    flat-text reference is already authored, built, and verified.
-2. Build it through Edict's public application-build boundary.
-3. Add only the generic Edict or Echo capabilities that the honest build proves
+2. Build it through Ambyte's public application-build boundary.
+3. Add only the generic Ambyte or Echo capabilities that the honest build proves
    missing; execute the exact verified package against the retained oracle.
 4. Author `TextWindow.edict` and the smallest `Jim.edict` active observer.
 5. Move production input to canonical event delivery and projection rendering.
@@ -274,3 +274,45 @@ The planned migration is:
 The acceptance bar is not an Echo-shaped interface. Every user-visible text
 transition and authoritative reading must be supported by first-class
 witnessed Echo history.
+
+## Browser host: authority and temporary behavior
+
+The browser build (`src/adapters/web/web-echo-host.ts`) does not run Echo. It
+is a single-process, in-memory stand-in that implements the same
+`EchoTextContractHostPort` so the workspace code path is the production one.
+
+- **Authority.** The canonical authority for document state and edits is
+  Echo's admitted history, reached through the native host. In the browser the
+  stand-in `WebBufferState` is the only copy and is a temporary mirror of that
+  authority, not a second authority. It owns no semantics the contract does
+  not state.
+- **Receipts.** A browser edit returns `receiptId`, `admittedTickId` and
+  `headId` drawn from one host-wide sequence. They identify one in-process
+  transition (`web-rcpt-N`, `web-tick-N`, `head-N`); they are not Echo
+  receipts and prove nothing outside the page. `bufferVersion` is a separate
+  per-buffer counter (1 at open, plus 1 per edit) and cannot be derived from
+  the head id: buffers A and B can both report `bufferVersion` 2, with heads
+  `head-3` and `head-4`. A real Echo host maps
+  the same fields to a witnessed tick receipt and the post-tick head.
+- **Coordinates.** Window lines follow native `window_lines`: a zero-based,
+  buffer-relative line index, absolute byte offsets, the terminator (`\n`,
+  then one `\r`) excluded from each line's `text` and `endByte`, and a final
+  empty line when the window is empty or ends in a newline. The window's own
+  `text` is the observed bytes unchanged and keeps every terminator, so for
+  `a\r\n` the window text is `a\r\n` while line 0 has text `a` and
+  `endByte` 1. Decoding keeps a U+FEFF anywhere in the text, as native
+  `String::from_utf8` does, so decoded text always matches its byte range.
+- **Windows and edits.** Like native `read_window`, an inverted or over-long
+  window and a nonempty size-bounded window starting inside a character are
+  refused (`invalid-request`); an empty window is valid at any offset; a
+  size limit or an end inside a character trims the end to a boundary. An edit
+  that splits a character is refused with the same code and consumes no
+  sequence number. The vectors in `tests/web-adapters.spec.mjs` are derived by
+  hand from the Rust source, because native has no unit vectors to share.
+- **Basis.** The host keeps no history, so a checkpoint or observation against
+  any head other than the current one is refused with `stale-basis`. That code
+  exists only in the browser host: native reads the named head instead.
+  `replaceRange` carries no basis, so a stale edit cannot be refused.
+- **Retirement.** The stand-in is deleted when the browser build mounts the
+  native host's wasm or remote counterpart; until then its behavior is pinned
+  by `tests/web-adapters.spec.mjs`.
