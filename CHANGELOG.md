@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The text-edit algebra design note defines receipts as `TickReceipt`, states the
+  logical-edit versus Echo-admission boundary, and labels `ReplaceRangeAsTick`
+  and the runtime sketch as conceptual (#537).
 - Markdown preview composes mixed-tone segments in terminal display columns, so
   wide and combining graphemes no longer shift the next segment (#536).
 - The edit-schedule builders refuse a plan past capacity instead of sending a
