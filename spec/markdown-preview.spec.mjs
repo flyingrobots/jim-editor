@@ -89,3 +89,23 @@ test('markdown preview paints headings and code blocks with distinct tokens', as
   assert.equal(codeCell.fg, codeForeground.hex);
   assert.equal(codeCell.bg, codeBackground.hex);
 });
+
+test('markdown preview places the next segment at its display column', async () => {
+  const { preview, themeBuilder } = await loadMarkdownPreviewModules();
+  const { createSurface } = await import('@flyingrobots/bijou');
+  const theme = themeBuilder.defineJeditTheme('markdown-columns-spec', () => {});
+  const paint = (text, width = 10) => {
+    const surface = createSurface(width, 1, { char: ' ', empty: false });
+    preview.paintMarkdownPreview(surface, { text, scrollRow: 0, x: 0, y: 0, width, height: 1, theme });
+    return surface;
+  };
+
+  assert.equal(paint('界`X`').get(2, 0).char, 'X');
+  assert.equal(paint('é`Y`').get(1, 0).char, 'Y');
+  assert.equal(paint('é`Y`').get(0, 0).char, 'é');
+  // Clipping edge: the wide grapheme fills the last two columns; nothing follows.
+  const edge = paint('a界`X`', 3);
+  assert.equal(edge.get(0, 0).char, 'a');
+  assert.notEqual(edge.get(1, 0).char, 'X');
+  assert.notEqual(edge.get(2, 0).char, 'X');
+});

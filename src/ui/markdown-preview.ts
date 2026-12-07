@@ -1,4 +1,4 @@
-import { clipToWidth, stringToSurface, type Surface } from '@flyingrobots/bijou';
+import { clipToWidth, graphemeClusterWidth, segmentGraphemes, stringToSurface, type Surface } from '@flyingrobots/bijou';
 import { JEDIT_MARKDOWN_TOKEN, type JeditMarkdownToken, type JeditStyleToken, type JeditTheme } from './jedit-theme.js';
 
 const FENCE_RE = /^\s*```/;
@@ -242,15 +242,24 @@ function paintPreviewSegments(
       continue;
     }
 
-    const segmentSurface = stringToSurface(clipped, [...clipped].length, 1);
+    const displayWidth = displayWidthOf(clipped);
+    const segmentSurface = stringToSurface(clipped, displayWidth, 1);
     applyToken(
       segmentSurface,
       tokenForTone(options.theme, segment.tone),
       { target: surface, x: cursor, y: options.y },
     );
     surface.blit(segmentSurface, cursor, options.y);
-    cursor += [...clipped].length;
+    cursor += displayWidth;
   }
+}
+
+function displayWidthOf(text: string): number {
+  let width = 0;
+  for (const grapheme of segmentGraphemes(text)) {
+    width += graphemeClusterWidth(grapheme);
+  }
+  return width;
 }
 
 interface PaintedBeneath {

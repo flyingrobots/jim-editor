@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Markdown preview composes mixed-tone segments in terminal display columns, so
+  wide and combining graphemes no longer shift the next segment (#536).
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return
