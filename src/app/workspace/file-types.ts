@@ -1,4 +1,4 @@
-import { posixExtname } from '../../adapters/web/posix-path.js';
+import { posixExtname } from '../../domain/posix-path.js';
 
 const MARKDOWN_EXTENSIONS: ReadonlySet<string> = new Set([
   '.md',
