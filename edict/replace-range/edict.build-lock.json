@@ -5,7 +5,7 @@
   "toolchainLockSha256": "141251bfb58a51662d8fd33652d6702dcbba267ad02eb37cf5ae96b1c2d94b1e",
   "sourceClosure": {
     "schema": "jedit.edict-source-closure/v1",
-    "digest": "sha256:0acd06d1019800d14fd0abe59db1906ad8776ddf958a6d83065c5371c986920b",
+    "digest": "sha256:e588673883ea6d5cf9d696cca12a9bb24afabeacd27f71f85e31927e0bb7317f",
     "files": [
       {
         "path": "application/edict.application.json",
