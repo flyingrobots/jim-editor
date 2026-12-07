@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Translation placeholders expand every occurrence with literal value text
+  (#542): a repeated `{name}` is replaced each time, and values such as `$&`
+  or `{other}` are never re-expanded. Key bindings that differ only by letter
+  case (`Ctrl+t`, `Ctrl+T`) now collide as the same chord (#538); Shift, Alt
+  and Ctrl still distinguish bindings. Closing one drawer keeps focus on an
+  already focused pane that stays visible (#534).
 - Maintained docs name the current repositories (`flyingrobots/jim-editor`,
   `ambyte-lang/ambyte`, `flyingrobots/jim-warpspace`) and call the language and
   compiler Ambyte (#481), including the compiler commits that maintained
