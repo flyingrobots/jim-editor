@@ -292,7 +292,7 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
   // modules from its own directory, like `lib.rs`.
   parents.push(...rootsIn(dir));
   // A `mod` under a `path` attribute loads the named file, not this one (#527).
-  const declaration = new RegExp(`(?<!#\\s*\\[[^\\]]*\\bpath\\b[^\\]]*\\](?:\\s*#\\s*\\[[^\\]]*\\])*\\s*(?:pub(?:\\([^)]*\\))?\\s+)?)(^|[^A-Za-z0-9_])mod\\s+${name}\\s*;`);
+  const declaration = new RegExp(`(?<!#\\s*\\[\\s*(?:cfg_attr\\s*\\([^\\]]*?,\\s*)?path\\s*=[^\\]]*\\](?:\\s*#\\s*\\[[^\\]]*\\])*\\s*(?:pub(?:\\([^)]*\\))?\\s+)?)(^|[^A-Za-z0-9_])mod\\s+${name}\\s*;`);
   const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
   let declared = false;
   for (const candidate of parents) {
@@ -358,12 +358,21 @@ export function scanEchoRevision(echoRepository, revision) {
   // `mod $n;` or `mod` passed as a token). Production text here is that of the
   // crate's files the scan keeps without this proof (a module a gated `mod`
   // chain proves test-only can only declare test-only children).
+  // A crate root is a Cargo target or a default root at its own package's
+  // root (`src/lib.rs`, `src/main.rs`, `src/bin/*.rs`, `src/bin/*/main.rs`);
+  // `src/main.rs` deeper inside a package is an ordinary module file.
+  const isCrateRoot = (namer) => {
+    if (targets.has(namer)) return true;
+    const crate = crateOf(namer);
+    const local = crate === '' ? namer : namer.slice(crate.length + 1);
+    return /^src\/(?:lib|main)\.rs$|^src\/bin\/(?:[^/]+\.rs|[^/]+\/main\.rs)$/.test(local);
+  };
   const pathNamed = new Set();
   for (const file of rust) {
     const source = read(file);
     if (!/\bpath\b/.test(source)) continue;
-    const ungated = exactPathAttributeTargets(file, text(file), (namer) => targets.has(namer));
-    for (const target of exactPathAttributeTargets(file, productionText(source, false), (namer) => targets.has(namer))) {
+    const ungated = exactPathAttributeTargets(file, text(file), isCrateRoot);
+    for (const target of exactPathAttributeTargets(file, productionText(source, false), isCrateRoot)) {
       if (!ungated.has(target)) pathNamed.add(target);
     }
   }

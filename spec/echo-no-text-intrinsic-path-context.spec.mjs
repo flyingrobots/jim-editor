@@ -48,3 +48,46 @@ test('the scan exempts a gated path module at its actual location only', () => {
   });
   assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/ops/gated_tests.rs']);
 });
+
+// CodeRabbit on #598: macro token bodies, literals and truncated module heads
+// supply no path evidence, so the named file stays scanned.
+test('a path attribute in a macro body, a literal or behind a long head names no file', () => {
+  const longDoc = `#[doc = "${'d'.repeat(500)}"]`;
+  const cases = [
+    ['crates/x/src/lib.rs', 'mod inner {\n    #[cfg(test)]\n    const S: &str = stringify!(#[path="t.rs"] mod decoy;);\n}\n'],
+    ['crates/x/src/lib.rs', 'mod inner {\n    #[cfg(test)]\n    const S: [u8; 0] = m![#[path="t.rs"] mod decoy;];\n}\n'],
+    ['crates/x/src/lib.rs', 'mod inner {\n    #[cfg(test)]\n    const NOTE: &str = r#"#[path = "t.rs"] mod decoy;"#;\n}\n'],
+    ['crates/x/src/lib.rs', 'mod inner {\n    #[cfg(test)]\n    const NOTE: &str = "#[path = \\"t.rs\\"] mod decoy;";\n}\n'],
+    ['crates/x/src/lib.rs', `#[path = "alt"]\n${longDoc}\nmod inner {\n    #[cfg(test)]\n    #[path = "t.rs"]\n    mod t;\n}\n`],
+    ['crates/x/src/lib.rs', '#[cfg(test)]\n#[path = "t.rs"]\nmod inner {}\n'],
+  ];
+  for (const [namer, text] of cases) assert.deepEqual(targets(namer, text), [], text);
+  // A delimiter inside a comment opens nothing.
+  assert.deepEqual(targets('crates/x/src/lib.rs', '// (\nmod inner {\n    #[path = "t.rs"]\n    mod t;\n}\n'), ['crates/x/src/inner/t.rs']);
+  // A real attribute directly inside an inline module behind a long doc attribute still resolves.
+  assert.deepEqual(targets('crates/x/src/lib.rs', `${longDoc}\nmod inner {\n    #[path = "t.rs"]\n    mod t;\n}\n`), ['crates/x/src/inner/t.rs']);
+});
+
+// CodeRabbit on #598: `src/main.rs` is a default root only at its package root.
+test('a nested src/main.rs is an ordinary module file, not a crate root', () => {
+  const rope = 'pub fn rope() {}\n';
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': GENERIC,
+    'crates/x/src/foo/src/main.rs': `${GENERIC}mod inner {\n    #[cfg(test)]\n    #[path = "t.rs"]\n    mod t;\n}\n`,
+    'crates/x/src/foo/src/inner/t.rs': rope,
+    'crates/x/src/foo/src/main/inner/t.rs': rope,
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/foo/src/inner/t.rs']);
+});
+
+// CodeRabbit on #598: another attribute containing the word `path` is not a
+// path attribute, so the gated default declaration still exempts its file.
+test('a doc attribute mentioning path does not block a test-only module', () => {
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\n#[doc = "path"]\nmod t;\n`,
+    'crates/x/src/t.rs': 'pub fn rope() {}\n',
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits, []);
+});
