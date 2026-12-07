@@ -101,7 +101,6 @@ whole-file snapshots forward forever.
 - `Anchor`: logical point or interval with bias and stickiness policy.
 - `Tick`: canonical causal-history append boundary in Echo.
 - `TickReceipt`: minimal transition receipt emitted from a materialized tick.
-  Every use of "receipt" in this document means a `TickReceipt`.
 - `EditGroup`: editor-facing grouping over one or more ticks for undo/history.
 - `Strand`: alternate head over shared ancestry.
 - `Projection`: file path, Markdown AST, preview, viewport cache, diagnostics,
@@ -211,17 +210,10 @@ The footprint for that tick-admitted rewrite should be read as:
 - dynamic at the level of concrete worldline/head/range bindings and touched
   rope instances
 
-That split is what lets a `ReplaceRange` edit, admitted by Echo as one tick,
-stay honest without pretending
+That split is what lets `ReplaceRangeAsTick` stay honest without pretending
 the compiler already knows which rope nodes a future edit will touch.
 
 ## ReplaceRange
-
-Boundary: `ReplaceRange` is the logical edit, a pure description of a change to
-a rope root. Scheduler admission is separate and Echo-owned: Echo admits the
-edit as one tick and emits the `TickReceipt`. This document uses
-`ReplaceRangeAsTick` only as a conceptual name for that composition. It is not
-an executable identifier.
 
 The real primitive should be:
 
@@ -382,14 +374,13 @@ persistence, and editor integration are not specified yet
 
 ## Suggested Runtime Shapes
 
-Illustrative and conceptual: none of these names is an executable identifier,
-and `Receipt` stands for `TickReceipt`.
+Illustrative only:
 
 ```text
 BufferWorldline
   canonicalHead -> RopeRoot
   strands -> StrandHead[]
-  receipts -> TickReceipt[]
+  receipts -> Receipt[]
 
 RopeRoot
   branch -> RopeBranch | RopeLeaf
