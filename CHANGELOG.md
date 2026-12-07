@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The browser Echo host follows the canonical window and basis contract
+  (#500, #519, #520, #501). Window lines are zero-based buffer-relative indices
+  with absolute byte offsets, not display-derived one-based rows, with native's
+  trailing empty line and carriage-return stripping; an edit that splits a
+  multibyte character, an over-long window and a nonempty window starting
+  inside a character are refused (`invalid-request`, as native), while an
+  empty window is valid at any offset; decoded text keeps a U+FEFF so it
+  always matches its byte range (#602); a size limit trims the
+  window end to a character boundary and reports matching coordinates; a checkpoint or observation against a head that is not current
+  is refused (`stale-basis`). `docs/echo-application-hosting-guide.md` now
+  names the authority and the temporary behavior of the browser stand-in.
+
 - The `echo / no text intrinsic` scan resolves a `#[path]` attribute the way
   Rust does (#527). Outside inline modules the path is relative to the
   declaring file's directory; inside them it adds the module names, under the
