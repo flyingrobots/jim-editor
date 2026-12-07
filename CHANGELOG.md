@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The browser presenter (`src/web/canvas-presenter.ts`, split out of
+  `mountJimBrowser`) draws packed `fgRGB`/`bgRGB` cell colors ahead of the
+  `ColorRef`, which stays the fallback (#506). Underlined cells get an
+  underline bar, space cells included, while a space still draws no glyph
+  (#507). A runtime update that returns the same model no longer repaints;
+  `paint()` and changed models still draw (#508). The grid is sized from the
+  container's layout box, so a transformed container no longer shrinks it, and
+  a `ResizeObserver` sends a resize on layout change until `stop()` disconnects
+  it (#525).
+
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return
