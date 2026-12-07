@@ -22,6 +22,10 @@
   `cfg_attr(..., path = ...)` attribute, or a module whose body opens with
   `#![path = ...]`, gives no path evidence, and a bare macro call under a
   glob import of a rebound workspace name keeps the crate scanned.
+  Inner attributes are read with bracket nesting, so `#![doc = concat!["a"]]`
+  cannot hide a later `#![path]` (closes #613), and a `path` attribute written
+  flush against `mod` (`]mod t;`, `]pub mod t;`) still overrides the default
+  declaration.
 
 - CI hardening (#533): the workflow token is `contents: read`, every action
   is pinned to a commit SHA with its release in a comment, and every checkout
