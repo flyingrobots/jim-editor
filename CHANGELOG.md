@@ -15,6 +15,33 @@
   decision, investigation, research or spike card is labelled as such instead
   of a shared `type:spike`; the bug template is named "Bug report" (#528).
 
+- Title-scene sphere hits solve the full ray quadratic, so a scaled ray
+  direction reaches the same world point as the unit ray and a scaled ray
+  beside a sphere misses it (#540). Previously a doubled ray returned
+  `1.2822` instead of `2` and could report a false hit.
+- A title-scene file whose `camera` sets `position` together with `angle` or
+  `radius` is rejected with a `SceneDecodeError` naming the conflict, instead
+  of silently ignoring the orbit fields (#530). Each placement form still
+  loads on its own.
+- Integer scene seeds now select checker floor palettes: the integer part
+  steps through the palettes and the fractional part picks one as before
+  (#515). Seeds in [0, 1), including the default 0.5, keep their palette;
+  other seeds may change palette, and every integer seed used to get the
+  first palette.
+- Title-mesh winding validation throws `MeshVertexIndexOutOfRangeError` for a
+  triangle that names a missing vertex, open or closed mesh, as the mesh
+  ray-hit path does, instead of counting it as zero volume (#513).
+- The startup file drawer spring documents its normalised units and declares
+  `STARTUP_FILE_DRAWER_DAMPING_RATIO = 1` (critical damping); a spec steps the
+  spring at 60 frames per second and checks it opens without overshoot and
+  settles within 1.2 s (#512).
+- The Jim logo ink cache names its 24-bit key layout
+  (`JIM_LOGO_INK_KEY_LAYOUT`, `jimLogoInkCacheKey`) instead of raw shifts
+  (#510).
+- `spec/title-scene-profile-cli.spec.mjs` runs each profile child with a
+  120 s deadline through `spec/bounded-child.mjs`; a stalled child is killed
+  and the test fails naming the deadline (#531).
+
 - The rope runtime consumer runs again on Echo `d1701c13` (#497). Its link
   fixture is Echo's current retained package, and the basis-read witness is
   rebuilt with Ambyte `1f46a521` against Echo's provider, after

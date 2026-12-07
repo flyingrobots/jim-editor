@@ -289,9 +289,14 @@ function titleSceneSunDirection(
   ]);
 }
 
+// The fractional part picks a palette as before, and the integer part steps
+// through the palettes, so integer seeds select palettes too. Both parts are
+// combined modulo the palette count, which keeps negative seeds in range.
 function checkerPalette(seed: number): (typeof CHECKER_PALETTES)[number] {
-  const normalized = Math.abs(seed - Math.floor(seed));
-  const index = Math.min(CHECKER_PALETTES.length - 1, Math.floor(normalized * CHECKER_PALETTES.length));
+  const count = CHECKER_PALETTES.length;
+  const whole = Math.floor(seed);
+  const fractionalIndex = Math.min(count - 1, Math.floor((seed - whole) * count));
+  const index = (((whole + fractionalIndex) % count) + count) % count;
   return CHECKER_PALETTES[index] ?? CHECKER_PALETTES[0]!;
 }
 
