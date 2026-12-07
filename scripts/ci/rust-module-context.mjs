@@ -11,7 +11,9 @@ const LITERAL = /[bc]?r(#*)"[\s\S]*?"\1|b?"(?:[^"\\]|\\[\s\S])*"|b?'(?:[^'\\\n]|
 // An inline module head right before a `{`: its attributes and name.
 const INLINE_MODULE = /(?:^|[;{}\]])\s*((?:#\s*!?\s*\[[^\]]*\]\s*)*)(?:pub\s*(?:\([^)]*\)\s*)?)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*$/;
 const HEAD_WINDOW = 400;
-const MOD_RS_STEMS = Object.freeze(['mod', 'lib', 'main']);
+// `lib.rs` and `main.rs` are crate roots only at a crate's `src/`; elsewhere
+// they are ordinary submodule files.
+const DEFAULT_ROOT = /(^|\/)src\/(?:lib|main)\.rs$/;
 
 // `text` with literal contents blanked, so offsets still index `text`.
 function blankLiterals(text) {
@@ -51,7 +53,8 @@ function moduleContexts(text, offsets) {
  * The `.rs` files a `#[path]` attribute anywhere in `namer` names, resolved
  * the way Rust resolves it: outside inline modules, against the namer's
  * directory; inside them, against that directory plus (for a file that is
- * not `mod.rs` or a crate root) the file stem, plus the inline module names.
+ * not `mod.rs` or a crate root: `src/lib.rs`, `src/main.rs` or one
+ * `isCrateRoot` names) the file stem, plus the inline module names.
  * An attribute inside any other block, or under an inline module with its
  * own `path`, names nothing, so the file stays scanned. `isCrateRoot(namer)`
  * marks a custom Cargo target root, which resolves like `lib.rs`.
@@ -61,7 +64,7 @@ export function exactPathAttributeTargets(namer, text, isCrateRoot = () => false
   if (matches.length === 0) return new Set();
   const dir = path.posix.dirname(namer);
   const stem = path.posix.basename(namer, '.rs');
-  const modRs = MOD_RS_STEMS.includes(stem) || isCrateRoot(namer);
+  const modRs = stem === 'mod' || DEFAULT_ROOT.test(namer) || isCrateRoot(namer);
   const contexts = moduleContexts(text, matches.map((match) => match.index));
   const targets = new Set();
   for (const match of matches) {

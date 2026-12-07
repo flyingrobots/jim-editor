@@ -10,8 +10,8 @@
   proves nothing, and a `mod` with a `path` attribute no longer counts as
   declaring the default file. Before, a gated `#[path = "t.rs"]` in `ops.rs`
   also exempted an undeclared `ops/t.rs`. The same scan no longer trusts a
-  workspace package name a file rebinds with a same-name `mod`, `use .. as` or
-  `extern crate .. as` (#498).
+  workspace package name a file rebinds with a same-name `mod`, an `as`
+  binding, or a `use` that imports that name from elsewhere (#498).
 
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS

@@ -160,9 +160,14 @@ function globRoots(text) {
 export function moduleMacroResolver(definitions, catalogued = () => false, workspace = new Set(),
   { reexports = new Set(), externalRoot = (root) => !LOCAL_ROOTS.includes(root) && !workspace.has(root) } = {}) {
   const memo = new Map();
-  // A workspace package name counts only where `text` does not rebind it with
-  // a same-name module or an `as` binding in a `use` or `extern crate` (#498).
-  const rebound = (root, text) => new RegExp(`\\b(?:mod|as)\\s+${root}(?![A-Za-z0-9_])`).test(text);
+  // A workspace package name counts only where `text` does not rebind it: a
+  // same-name module, an `as` binding, or a `use` item naming it anywhere but
+  // as its leading segment (`use ext::h;`, `use ext::{h};`), since a local
+  // import shadows the extern prelude (#498). Over-approximates, which only
+  // keeps more files scanned.
+  const rebound = (root, text) => new RegExp(`\\b(?:mod|as)\\s+${root}(?![A-Za-z0-9_])`).test(text)
+    || [...text.matchAll(/\buse\b[^;]*;/g)].some(([item]) => new RegExp(`[^A-Za-z0-9_\\s:]\\s*${root}(?![A-Za-z0-9_])|::\\s*${root}(?![A-Za-z0-9_])`)
+      .test(item.replace(/^use\s*(?:::)?\s*/, ' ')));
   const localIn = (text) => (root) => LOCAL_ROOTS.includes(root) || (workspace.has(root) && !rebound(root, text));
   // A body's paths resolve where it expands, so the invoking package's
   // catalogue applies to them; bare names in a body read no imports.
