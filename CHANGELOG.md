@@ -8,6 +8,13 @@
   case (`Ctrl+t`, `Ctrl+T`) now collide as the same chord (#538); Shift, Alt
   and Ctrl still distinguish bindings. Closing one drawer keeps focus on an
   already focused pane that stays visible (#534).
+- Maintained docs name the current repositories (`flyingrobots/jim-editor`,
+  `ambyte-lang/ambyte`, `flyingrobots/jim-warpspace`) and call the language and
+  compiler Ambyte (#481), including the compiler commits that maintained
+  READMEs cite for probes and measurements. Format identifiers, contracts,
+  dated design records, the probe records under `edict/replace-range-probes/`,
+  receipts, literal paths and earlier changelog entries keep their old names.
+
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return
