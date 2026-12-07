@@ -14,8 +14,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { MACRO_CATALOGUE, catalogueResolver, crateNames } from './echo-macro-catalogue.mjs';
+import { declaresDefaultModule, exactPathAttributeTargets } from './rust-module-context.mjs';
 import { externalReexports, macroDefinitions, mayDeclareModules, moduleMacroResolver } from './echo-macro-resolver.mjs';
 
+export { exactPathAttributeTargets };
 export { catalogueResolver, macroDefinitions, mayDeclareModules, moduleMacroResolver };
 
 const ECHO_SOURCE = /git\+https:\/\/github\.com\/flyingrobots\/echo(?:\?[^#"]*)?#([0-9a-f]{40})/g;
@@ -203,8 +205,6 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PATH_OR_INCLUDE = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=|\binclude(?:_str|_bytes)?\s*!/;
 // The same, with an argument that is not a plain string literal (`concat!`, `env!`).
 const UNRESOLVED_PATH = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=\s*(?![\s"])|\binclude(?:_str|_bytes)?\s*!\s*[([{]\s*(?![\s"])/;
-// The plain string literal a `path` attribute (not `include!`) names.
-const PATH_ATTRIBUTE_LITERAL = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=\s*"([^"\\\n]+)"/g;
 // The plain string literal a `path` attribute or `include!` names.
 const PATH_LITERAL = /(?:#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=|\binclude(?:_str|_bytes)?\s*!\s*[([{])\s*"([^"\\\n]+)"/g;
 
@@ -237,25 +237,6 @@ export function pathTargets(namer, text, crateFiles) {
       const name = path.posix.basename(match[1]);
       crateFiles.filter((file) => path.posix.basename(file) === name).forEach((file) => targets.add(file));
     }
-  }
-  return targets;
-}
-
-/**
- * The `.rs` files a `#[path]` attribute anywhere in `namer` names exactly,
- * resolved against the namer's directory and, for a non-`mod.rs` namer, its
- * module directory. Unlike `pathTargets` this does not over-approximate,
- * because it can only prove a file test-only (#477).
- */
-export function exactPathAttributeTargets(namer, text) {
-  const dir = path.posix.dirname(namer);
-  const stem = path.posix.basename(namer, '.rs');
-  const bases = [dir];
-  if (!['mod', 'lib', 'main'].includes(stem)) bases.push(path.posix.join(dir, stem));
-  const targets = new Set();
-  for (const match of text.matchAll(PATH_ATTRIBUTE_LITERAL)) {
-    if (!match[1].endsWith('.rs')) continue;
-    for (const base of bases) targets.add(path.posix.normalize(path.posix.join(base, match[1])));
   }
   return targets;
 }
@@ -310,7 +291,7 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
   // A custom Cargo target root (`[[bin]] path = "src/worker.rs"`) loads its
   // modules from its own directory, like `lib.rs`.
   parents.push(...rootsIn(dir));
-  const declaration = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}\\s*;`);
+  // A `mod` under a `path` attribute loads the named file, not this one (#527).
   const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
   let declared = false;
   for (const candidate of parents) {
@@ -320,7 +301,9 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
     const production = productionText(source);
     if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
     if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn, pathDeclared)) return false;
-    if (declaration.test(source)) declared = true;
+    // Attributes are read with delimiters balanced and comments and literals
+    // blanked, so a commented-out `path` does not override the declaration.
+    if (declaresDefaultModule(source, name)) declared = true;
   }
   if (pathDeclared(file)) declared = true;
   memo.set(file, declared);
@@ -376,12 +359,21 @@ export function scanEchoRevision(echoRepository, revision) {
   // `mod $n;` or `mod` passed as a token). Production text here is that of the
   // crate's files the scan keeps without this proof (a module a gated `mod`
   // chain proves test-only can only declare test-only children).
+  // A crate root is a Cargo target or a default root at its own package's
+  // root (`src/lib.rs`, `src/main.rs`, `src/bin/*.rs`, `src/bin/*/main.rs`);
+  // `src/main.rs` deeper inside a package is an ordinary module file.
+  const isCrateRoot = (namer) => {
+    if (targets.has(namer)) return true;
+    const crate = crateOf(namer);
+    const local = crate === '' ? namer : namer.slice(crate.length + 1);
+    return /^src\/(?:lib|main)\.rs$|^src\/bin\/(?:[^/]+\.rs|[^/]+\/main\.rs)$/.test(local);
+  };
   const pathNamed = new Set();
   for (const file of rust) {
     const source = read(file);
     if (!/\bpath\b/.test(source)) continue;
-    const ungated = exactPathAttributeTargets(file, text(file));
-    for (const target of exactPathAttributeTargets(file, productionText(source, false))) {
+    const ungated = exactPathAttributeTargets(file, text(file), isCrateRoot);
+    for (const target of exactPathAttributeTargets(file, productionText(source, false), isCrateRoot)) {
       if (!ungated.has(target)) pathNamed.add(target);
     }
   }

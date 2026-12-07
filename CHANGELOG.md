@@ -14,6 +14,34 @@
   is refused (`stale-basis`). `docs/echo-application-hosting-guide.md` now
   names the authority and the temporary behavior of the browser stand-in.
 
+- The `echo / no text intrinsic` scan resolves a `#[path]` attribute the way
+  Rust does (#527). Outside inline modules the path is relative to the
+  declaring file's directory; inside them it adds the module names, under the
+  file stem for a file that is not `mod.rs` or a crate root. An attribute in a
+  function or macro body, or under an inline module with its own `path`,
+  proves nothing, and a `mod` with a `path` attribute no longer counts as
+  declaring the default file. Before, a gated `#[path = "t.rs"]` in `ops.rs`
+  also exempted an undeclared `ops/t.rs`. The same scan no longer trusts a
+  workspace package name a file rebinds with a same-name `mod`, an `as`
+  binding, or a `use` that imports that name from elsewhere (#498).
+  A rebound name also no longer matches a catalogue entry for another crate
+  of the same name. Path evidence ignores attributes inside comments, string
+  literals and macro token bodies, attributes on inline `mod x {}`, and module
+  heads it cannot read whole. `src/lib.rs` and `src/main.rs` count as crate
+  roots only at their package's root, and another attribute containing the
+  word `path` (`#[doc = "path"]`) no longer blocks a test-only declaration.
+  A commented-out `path` attribute no longer blocks one either. A
+  `cfg_attr(..., path = ...)` attribute, or a module whose body opens with
+  `#![path = ...]`, gives no path evidence, and a bare macro call under a
+  glob import of a rebound workspace name keeps the crate scanned.
+  Inner attributes are read with bracket nesting, so `#![doc = concat!["a"]]`
+  cannot hide a later `#![path]` (closes #613). A `mod name;` declaration's
+  attributes are read back from `mod` over its visibility with delimiters
+  balanced and comments and literals skipped, so a `path` attribute overrides
+  the default declaration in any spacing or order (`]pub(crate)mod t;`,
+  `#[path = ..]#[doc = concat!["x"]]mod t;`), and attributes the scan cannot
+  read keep the file scanned.
+
 - The title floor fade is applied once (#514). Floor hits now carry the
   unfaded floor colour with their visibility, and `titleEnvironmentLitColor`
   applies the fade after lighting for both the primary renderer and floor
