@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Graft drawer never returns more lines than its row budget, in loaded,
+  loading and empty views (#532).
 - The bounded-read package-chain spec builds its two provider-copy fixtures
   from `git archive` of the pinned Echo commit, so an object-only source (a
   bare clone) is enough, and every chain run gets a clean Git environment (no
