@@ -17,3 +17,9 @@ Implement a pure-TypeScript in-memory `EchoTextContractHostPort` adapter (`src/a
 - `native/jedit-echo-host` depends on Tokio/WAL/filesystem crates that would require a separate `wasm32` feature profile and WebWorker host.
 - A pure-TS `EchoTextContractHostPort` over UTF-8 byte-indexed buffer strings satisfies the exact `openBuffer`, `replaceRange`, `declareCheckpoint`, and `observeWindow` contract with zero extra WASM payload and zero Node.js imports.
 - Downstream `ProductionTextSession` and `createWorkspaceRuntime` remain identical between native CLI and browser.
+
+## Contract parity
+
+The browser host follows the native host's reopen rule (`native/jedit-echo-host/src/import_anchor.rs`). Opening a key that already has a buffer reuses that buffer, with its current text, head and version, when the request's host basis equals the buffer's import anchor. When the basis differs, the open is refused with `file-changed-since-import` or, if the buffer has edits since import, `file-and-buffer-changed-since-import`. The buffer is left unchanged (#505).
+
+`mountJimBrowser` opens `initialFile` at startup through the workspace's normal file-open path, and only when the mount's file map contains that file (#490). When a persisted-storage read throws, the browser file system uses the seed content for that file (#524).

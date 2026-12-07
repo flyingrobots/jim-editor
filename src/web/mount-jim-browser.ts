@@ -1,6 +1,7 @@
 import { type Cell, type Surface } from '@flyingrobots/bijou';
 import { type Cmd, type KeyMsg } from '@flyingrobots/bijou-tui';
 import { createWorkspaceRuntime } from '../app/workspace/runtime.js';
+import { createJimBrowserRuntime } from './jim-browser-runtime.js';
 
 type WorkspaceRuntimeMsg = Parameters<ReturnType<typeof createWorkspaceRuntime>['update']>[0];
 
@@ -203,7 +204,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
       if (path) options.onChange?.(path, text);
     },
   });
-  const driver = createRuntimeDriver(createWorkspaceRuntime(deps), canvas);
+  const driver = createRuntimeDriver(createJimBrowserRuntime(deps, { fsBundle, initialFile: options.initialFile }), canvas);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey) return;
     event.preventDefault();

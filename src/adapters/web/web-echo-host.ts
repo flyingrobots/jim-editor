@@ -1,5 +1,9 @@
 import {
   EchoTextHostOutcomeKinds,
+  EchoTextHostBasisKinds,
+  EchoTextHostReopenObstructionCodes,
+  type EchoTextHostBasis,
+  type EchoTextHostImportAnchor,
   type EchoTextContractHostPort,
   type EchoTextHostCheckpointOutcome,
   type EchoTextHostCheckpointRequest,
@@ -16,6 +20,7 @@ interface WebBufferState {
   readonly bufferId: string;
   readonly bufferKey: string;
   readonly projectionPath: string | null;
+  readonly importAnchor: EchoTextHostImportAnchor;
   text: string;
   headId: string;
   version: number;
@@ -58,26 +63,17 @@ interface WebEchoStore {
   onBufferChanged?: (projectionPath: string | null, text: string) => void;
 }
 
-async function handleOpenBuffer(
-  store: WebEchoStore,
-  request: EchoTextHostOpenRequest,
-): Promise<EchoTextHostOpenOutcome> {
-  const seq = store.nextSeq();
-  const bufferId = store.idByKey.get(request.bufferKey) ?? `web-buf-${seq}`;
-  const state: WebBufferState = {
-    bufferId,
-    bufferKey: request.bufferKey,
-    projectionPath: request.projectionPath,
-    text: request.initialText,
-    headId: `head-${seq}`,
-    version: 1,
-    tick: seq,
-  };
-  store.byId.set(bufferId, state);
-  store.idByKey.set(request.bufferKey, bufferId);
+function sameHostBasis(a: EchoTextHostBasis, b: EchoTextHostBasis): boolean {
+  if (a.kind === EchoTextHostBasisKinds.File && b.kind === EchoTextHostBasisKinds.File) {
+    return a.sha256 === b.sha256 && a.byteLength === b.byteLength;
+  }
+  return a.kind === b.kind;
+}
+
+function openedOutcome(state: WebBufferState): EchoTextHostOpenOutcome {
   return {
     kind: EchoTextHostOutcomeKinds.Opened,
-    bufferId,
+    bufferId: state.bufferId,
     bufferKey: state.bufferKey,
     projectionPath: state.projectionPath,
     headId: state.headId,
@@ -85,8 +81,48 @@ async function handleOpenBuffer(
     byteLength: encoder.encode(state.text).byteLength,
     lineCount: state.text.split('\n').length,
     bufferVersion: state.version,
-    importAnchor: { headId: state.headId, hostBasis: request.hostBasis },
+    importAnchor: state.importAnchor,
   };
+}
+
+// Mirrors the native host's reopen rule (import_anchor.rs): an existing buffer
+// is reused only while its anchored import still names the file's bytes, and
+// is otherwise refused and left untouched.
+function reopenOutcome(state: WebBufferState, request: EchoTextHostOpenRequest): EchoTextHostOpenOutcome {
+  if (sameHostBasis(state.importAnchor.hostBasis, request.hostBasis)) return openedOutcome(state);
+  const edited = state.headId !== state.importAnchor.headId;
+  const code = edited
+    ? EchoTextHostReopenObstructionCodes.FileAndBufferChangedSinceImport
+    : EchoTextHostReopenObstructionCodes.FileChangedSinceImport;
+  const message = edited
+    ? `${request.bufferKey} changed and its buffer has unsaved edits since import; both were kept`
+    : `${request.bufferKey} changed since it was imported; the buffer was kept`;
+  return { kind: EchoTextHostOutcomeKinds.Obstructed, code, message };
+}
+
+async function handleOpenBuffer(
+  store: WebEchoStore,
+  request: EchoTextHostOpenRequest,
+): Promise<EchoTextHostOpenOutcome> {
+  const existingId = store.idByKey.get(request.bufferKey);
+  const existing = existingId === undefined ? undefined : store.byId.get(existingId);
+  if (existing) return reopenOutcome(existing, request);
+  const seq = store.nextSeq();
+  const bufferId = `web-buf-${seq}`;
+  const headId = `head-${seq}`;
+  const state: WebBufferState = {
+    bufferId,
+    bufferKey: request.bufferKey,
+    projectionPath: request.projectionPath,
+    importAnchor: { headId, hostBasis: request.hostBasis },
+    text: request.initialText,
+    headId,
+    version: 1,
+    tick: seq,
+  };
+  store.byId.set(bufferId, state);
+  store.idByKey.set(request.bufferKey, bufferId);
+  return openedOutcome(state);
 }
 
 async function handleReplaceRange(

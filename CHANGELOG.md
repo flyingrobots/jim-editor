@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Browser mount fixes from the #429 review. `mountJimBrowser` opens
+  `options.initialFile` at startup through the workspace's normal file-open
+  path, and keeps the default view when the option is omitted or names no file
+  (#490, #504). When a buffer key is reopened, the browser Echo host keeps the
+  existing buffer's text, head and version if its import is unchanged. If the
+  file changed, it refuses the open the way the native host does (#505). If a
+  persisted-storage read throws, the mount starts from the seed content (#524).
+
 - The edit-schedule builders refuse a plan past capacity instead of sending a
   truncated schedule (#446). `rope::edit_schedule` and the reference TS
   builder check capacity before admitting each expansion and return
