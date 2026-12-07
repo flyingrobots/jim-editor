@@ -27,6 +27,9 @@ interface WebBufferState {
   tick: number;
 }
 
+// The native host rejects this case as an invalid request (import_anchor.rs).
+const INVALID_REQUEST_CODE = 'invalid-request';
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -89,6 +92,13 @@ function openedOutcome(state: WebBufferState): EchoTextHostOpenOutcome {
 // is reused only while its anchored import still names the file's bytes, and
 // is otherwise refused and left untouched.
 function reopenOutcome(state: WebBufferState, request: EchoTextHostOpenRequest): EchoTextHostOpenOutcome {
+  if (state.projectionPath !== request.projectionPath) {
+    return {
+      kind: EchoTextHostOutcomeKinds.Obstructed,
+      code: INVALID_REQUEST_CODE,
+      message: `${request.bufferKey} was imported from another projection path`,
+    };
+  }
   if (sameHostBasis(state.importAnchor.hostBasis, request.hostBasis)) return openedOutcome(state);
   const edited = state.headId !== state.importAnchor.headId;
   const code = edited

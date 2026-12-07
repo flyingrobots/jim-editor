@@ -20,6 +20,6 @@ Implement a pure-TypeScript in-memory `EchoTextContractHostPort` adapter (`src/a
 
 ## Contract parity
 
-The browser host follows the native host's reopen rule (`native/jedit-echo-host/src/import_anchor.rs`). Opening a key that already has a buffer reuses that buffer, with its current text, head and version, when the request's host basis equals the buffer's import anchor. When the basis differs, the open is refused with `file-changed-since-import` or, if the buffer has edits since import, `file-and-buffer-changed-since-import`. The buffer is left unchanged (#505).
+The browser host follows the native host's reopen rule (`native/jedit-echo-host/src/import_anchor.rs`). Opening a key that already has a buffer reuses that buffer, with its current text, head and version, when the request's host basis equals the buffer's import anchor. When the basis differs, the open is refused with `file-changed-since-import` or, if the buffer has edits since import, `file-and-buffer-changed-since-import`. The buffer is left unchanged (#505). A reopen from a different projection path is refused with `invalid-request`, where the native host returns an invalid-request error.
 
 `mountJimBrowser` opens `initialFile` at startup through the workspace's normal file-open path, and only when the mount's file map contains that file (#490). When a persisted-storage read throws, the browser file system uses the seed content for that file (#524).

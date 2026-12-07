@@ -129,6 +129,19 @@ describe('browser Echo host: reopen (#505)', () => {
     assert.equal(observed.text, 'type Post {}');
   });
 
+  it('refuses a reopen from another projection path', async () => {
+    const host = createWebEchoHost();
+    await host.openBuffer({ bufferKey: SCHEMA_PATH, initialText: 'a', projectionPath: SCHEMA_PATH, hostBasis: basis });
+    const refused = await host.openBuffer({
+      bufferKey: SCHEMA_PATH,
+      initialText: 'a',
+      projectionPath: '/workspace/other.graphql',
+      hostBasis: basis,
+    });
+    assert.equal(refused.kind, 'obstructed');
+    assert.equal(refused.code, 'invalid-request');
+  });
+
   it('refuses to reuse an unedited buffer whose file changed', async () => {
     const host = createWebEchoHost();
     await host.openBuffer({ bufferKey: SCHEMA_PATH, initialText: 'a', projectionPath: SCHEMA_PATH, hostBasis: basis });
