@@ -486,7 +486,7 @@ test('Graft drawer never returns more lines than its row budget', async () => {
     relativePath: 'a.txt',
     projectionSource: 'live-buffer',
     projectionPosture: 'current',
-    outlineItems: Array.from({ length: 10 }, (_e, i) => ({ label: `item${i}`, line: i })),
+    outlineItems: Array.from({ length: 10 }, (_e, i) => ({ kind: 'function', name: `item${i}`, startLine: i })),
     changeLines: ['one', 'two', 'three'],
   };
   const views = {
