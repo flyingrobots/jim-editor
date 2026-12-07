@@ -153,7 +153,7 @@ function createWebJimSettings() {
  * export unsupported; the browser host can read any admitted range back, so it
  * exports the requested range at the requested head and refuses a partial one.
  */
-function createWebProductionTextSession(host: EchoTextContractHostPort): ProductionTextSession {
+export function createWebProductionTextSession(host: EchoTextContractHostPort): ProductionTextSession {
   const base = createWorkspaceProductionTextSession(host);
   return Object.freeze({
     ...base,

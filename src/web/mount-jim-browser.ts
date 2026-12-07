@@ -1,6 +1,7 @@
 import { type Cell, type Surface } from '@flyingrobots/bijou';
 import { type Cmd, type KeyMsg } from '@flyingrobots/bijou-tui';
 import { createWorkspaceRuntime } from '../app/workspace/runtime.js';
+import { EditorModes } from '../app/workspace/editor/mode.js';
 
 type WorkspaceRuntimeMsg = Parameters<ReturnType<typeof createWorkspaceRuntime>['update']>[0];
 
@@ -104,7 +105,7 @@ const IME_PROCESS_KEY_CODE = 229;
  * Native bindings name a letter by its lowercase key plus `shift`; the browser
  * reports the produced character. Map to the native representation.
  */
-function mapDomKey(event: KeyboardEvent): KeyMsg {
+export function mapDomKey(event: KeyboardEvent): KeyMsg {
   const mapped = KEY_MAP[event.key];
   if (mapped !== undefined) {
     return { type: 'key', key: mapped, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
@@ -233,6 +234,7 @@ function createRuntimeDriver(
   return {
     paint,
     dispatch,
+    acceptsText: () => model.editor?.mode === EditorModes.Insert,
     stop() {
       stopped = true;
       pulse.dispose();
@@ -242,6 +244,8 @@ function createRuntimeDriver(
 
 interface InputDriver {
   dispatch(msg: WorkspaceRuntimeMsg): void;
+  /** True when committed text may be inserted: the editor is in insert mode. */
+  acceptsText(): boolean;
 }
 
 function listen<K extends keyof HTMLElementEventMap>(
@@ -253,6 +257,12 @@ function listen<K extends keyof HTMLElementEventMap>(
   return () => target.removeEventListener(type, handler);
 }
 
+const COMMITTED_KEY_NAMES: Readonly<Record<string, string>> = { [SPACE_DOM_KEY]: SPACE_KEY_NAME, '\n': 'enter' };
+
+function committedTextKey(char: string): string {
+  return COMMITTED_KEY_NAMES[char] ?? char;
+}
+
 /** Tracks one IME composition and delivers its committed text, one character at a time. */
 function createCompositionDelivery(input: HTMLTextAreaElement, driver: InputDriver) {
   let composing = false;
@@ -260,8 +270,9 @@ function createCompositionDelivery(input: HTMLTextAreaElement, driver: InputDriv
   let delivery: Promise<void> = Promise.resolve();
   const deliver = async (chars: readonly string[]) => {
     for (const char of chars) {
-      if (stopped) return;
-      driver.dispatch({ type: 'key', key: char, ctrl: false, alt: false, shift: false });
+      // Committed text is text, never commands: outside insert mode it is dropped.
+      if (stopped || !driver.acceptsText()) return;
+      driver.dispatch({ type: 'key', key: committedTextKey(char), ctrl: false, alt: false, shift: false });
       // The browser host settles an edit in promise callbacks; one macrotask lets it land.
       await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
     }

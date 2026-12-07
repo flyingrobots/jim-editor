@@ -11,7 +11,10 @@
   `space`, matching the runtime bindings (`G`, `A`, `Z` now dispatch their
   commands). Keys during an IME composition are no longer commands; the
   committed text is inserted once, character by character, through a hidden
-  textarea that the canvas forwards focus to. `tests/web-mount.spec.mjs` drives
+  textarea that the canvas forwards focus to, only while the editor is in
+  insert mode (elsewhere it is dropped, never replayed as commands; file search
+  and the command line do not yet take IME text). A committed space and
+  newline use the `space` and `enter` key names. `tests/web-mount.spec.mjs` drives
   the mount with a minimal DOM stand-in (`tests/web-mount-harness.mjs`).
 
 - The browser file system reports a real SHA-256 fingerprint (the shared
