@@ -94,8 +94,8 @@ features through a second authority.
 | Authoritative graph and restart reconstruction | Echo |
 | Bounded query execution and reading evidence | Echo |
 | JSONL process transport and UI mapping | Jim adapters |
-| Future `Jim.edict` and application lawpacks | Jim-authored Edict source |
-| Checking, lowering, packages, verification, generated codecs | Edict |
+| Future `Jim.edict` and application lawpacks | Jim-authored Ambyte source |
+| Checking, lowering, packages, verification, generated codecs | Ambyte |
 | Syntax and structural projections | Graft |
 | Terminal loop and surfaces | Bijou |
 
@@ -156,7 +156,7 @@ The checked generated Rust binds:
 
 `native/jedit-echo-host/src/contract.rs` supplies transitional Rust operation
 handlers for those generated rules. This is not the final authoring model.
-Edict will replace those handlers and the current invocation glue.
+Ambyte will replace those handlers and the current invocation glue.
 
 ## Startup Sequence
 
@@ -288,13 +288,13 @@ JEDIT_DIST_PREBUILT=1 node --test spec/workspace-production-echo-wiring.spec.mjs
 node scripts/jedit-production-cutover-guard.mjs
 ```
 
-## Edict Migration
+## Ambyte Migration
 
 The compatibility corridor exists to apply product pressure now, not to become
 permanent protocol law. The convergence order is:
 
 1. Keep create, replace, and bounded read green through real Echo.
-2. Author `ReplaceRange.edict` and build it through Edict's public application
+2. Author `ReplaceRange.edict` and build it through Ambyte's public application
    boundary.
 3. Execute the exact compiler-produced package with only generic Echo runtime
    capabilities and compare it with the independent Jedit oracle.
@@ -304,7 +304,7 @@ permanent protocol law. The convergence order is:
 6. Make the Wesley/Rust replacement path and frontend operation orchestration
    unreachable, then delete them.
 7. Migrate buffer create/open, checkpoint, save/export, and inverse operations
-   as `jedit.text` Edict lawpacks and bounded readings.
+   as `jedit.text` Ambyte lawpacks and bounded readings.
 8. Delete the compatibility package and semantic process protocol.
 
 No migration step may restore local text authority to make the editor appear

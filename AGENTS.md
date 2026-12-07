@@ -33,7 +33,7 @@ These are hard repo rules, not suggestions:
 ## Structure
 
 - `ARCHITECTURE.md` is the canonical repo architecture doctrine.
-- `docs/jim-component-ownership.md` owns the Jim/Jedit/Edict/Echo target
+- `docs/jim-component-ownership.md` owns the Jim/Jedit/Ambyte/Echo target
   ownership and causal model.
 - `README.md` (*Current posture*) records current truth, the roadmap toward the
   `Jim.edict` goalpost, and the hard gates; *Where Jim is going* records the
