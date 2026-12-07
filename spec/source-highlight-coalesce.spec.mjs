@@ -33,14 +33,14 @@ test('a viewport burst makes one call, then one call for the newest pending view
   resolvers[0]();
   const stale = await running[0];
   let cmds;
-  [model, cmds] = s.settleSourceHighlight(model, stale, editorAt(3), { height: 5 }, highlighter, map);
+  [model, cmds] = s.settleSourceHighlight(model, stale, { editor: editorAt(3), viewport: { height: 5 }, highlighter, mapMessage: map });
   assert.equal(model.sourceHighlight, undefined, 'stale-basis spans are not published');
   assert.equal(cmds.length, 1);
   const second = cmds[0]();
   assert.deepEqual(calls, [0, 3], 'one call for the newest pending viewport');
 
   resolvers[1]();
-  [model, cmds] = s.settleSourceHighlight(model, await second, editorAt(3), { height: 5 }, highlighter, map);
+  [model, cmds] = s.settleSourceHighlight(model, await second, { editor: editorAt(3), viewport: { height: 5 }, highlighter, mapMessage: map });
   assert.equal(cmds.length, 0);
   assert.deepEqual(model.sourceHighlight.spans, [{ startLine: 3 }]);
   assert.equal(model.sourceHighlightLoading, false);
@@ -55,7 +55,7 @@ test('a lone request publishes its spans without a second call', async () => {
   let cmds;
   [model, cmds] = s.beginSourceHighlightRefresh(model, editor, { height: 5 }, highlighter, map);
   const msg = await cmds[0]();
-  [model, cmds] = s.settleSourceHighlight(model, msg, editor, { height: 5 }, highlighter, map);
+  [model, cmds] = s.settleSourceHighlight(model, msg, { editor: editor, viewport: { height: 5 }, highlighter, mapMessage: map });
   assert.equal(cmds.length, 0);
   assert.notEqual(model.sourceHighlight, undefined);
 });

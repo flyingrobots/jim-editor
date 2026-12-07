@@ -9,8 +9,7 @@ import {
 import {
   SOURCE_HIGHLIGHT_MESSAGE,
 } from "../source-highlight-session.js";
-import { ensureEditorVisible, editorViewport } from "./editor-session.js";
-import { settleWorkspaceSourceHighlight } from "./workspace-source-highlight.js";
+import { ensureEditorVisible, editorViewport, settleWorkspaceSourceHighlight } from "./editor-session.js";
 import { updateFromKey } from "./key-bindings.js";
 import { updateFromMouse } from "./mouse.js";
 import { createWorkspaceRenderer } from "./viewer.js";

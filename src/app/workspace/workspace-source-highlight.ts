@@ -34,14 +34,12 @@ export function settleWorkspaceSourceHighlight(
   viewport: SourceHighlightViewport,
   highlighter: SourceHighlighter,
 ): [WorkspaceModel, Cmd<WorkspaceMsg>[]] {
-  return settleSourceHighlight(
-    model,
-    msg,
-    sourceHighlightEditor(model),
+  return settleSourceHighlight(model, msg, {
+    editor: sourceHighlightEditor(model),
     viewport,
     highlighter,
-    workspaceSourceHighlightMessage,
-  );
+    mapMessage: workspaceSourceHighlightMessage,
+  });
 }
 
 function sourceHighlightEditor(model: WorkspaceModel): SourceHighlightEditor | undefined {

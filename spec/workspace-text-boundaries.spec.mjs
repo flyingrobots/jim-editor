@@ -463,10 +463,7 @@ test('source highlighting consumes reading material after production edit', asyn
     },
   });
 
-  // The highlight started by opening has settled; a request made while one is
-  // in flight is coalesced (#539) and covered by source-highlight-coalesce.
-  harness.setModel({ ...harness.model, sourceHighlightLoading: false });
-  await harness.key('i');
+  harness.setModel({ ...harness.model, sourceHighlightLoading: false }); await harness.key('i');
   const { commands } = await harness.runFirst(await harness.key('X', { shift: true }));
   await Promise.all(commands.map((command) => command()));
 

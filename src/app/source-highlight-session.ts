@@ -72,14 +72,19 @@ export function reduceSourceHighlightMsg<Model extends SourceHighlightState>(mod
  * Apply a completion and, when newer viewport requests arrived meanwhile,
  * start exactly one request for the latest state instead of one per change.
  */
+export interface SettleSourceHighlightRefresh<M> {
+  readonly editor: SourceHighlightEditor | undefined;
+  readonly viewport: SourceHighlightViewport;
+  readonly highlighter: SourceHighlighter;
+  readonly mapMessage: SourceHighlightMessageMapper<M>;
+}
+
 export function settleSourceHighlight<Model extends SourceHighlightState, M>(
   model: Model,
   msg: SourceHighlightMsg,
-  editor: SourceHighlightEditor | undefined,
-  viewport: SourceHighlightViewport,
-  highlighter: SourceHighlighter,
-  mapMessage: SourceHighlightMessageMapper<M>,
+  refresh: SettleSourceHighlightRefresh<M>,
 ): [Model, Cmd<M>[]] {
+  const { editor, viewport, highlighter, mapMessage } = refresh;
   const settled = reduceSourceHighlightMsg(model, msg);
   if (settled.sourceHighlightRefreshPending !== true || settled.sourceHighlightLoading) {
     return [settled, []];

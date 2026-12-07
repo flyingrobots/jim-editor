@@ -17,6 +17,8 @@ import {
 } from './editor-editing.js';
 import { beginWorkspaceSourceHighlightRefresh } from './workspace-source-highlight.js';
 
+export { settleWorkspaceSourceHighlight } from './workspace-source-highlight.js';
+
 export interface EditorSessionPorts {
   readonly editorFile: EditorFilePort;
   readonly sourceHighlighter: SourceHighlighter;
