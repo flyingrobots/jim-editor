@@ -7,7 +7,7 @@
   eight-character FNV hash labelled SHA-256 (#503); a path that names a
   populated virtual directory loads as a directory, not a missing file (#509);
   and `resolve` lets the right-most absolute path win while `join` keeps its
-  semantics (#522). The POSIX path helpers moved to `src/domain/posix-path.ts`
+  semantics (#522). The POSIX path helpers moved to `src/ports/posix-path.ts`
   and the browser composition to `src/web/web-workspace-deps.ts`, so `app`,
   `ui`, `domain` and `ports` no longer import the web adapter; a dependency
   check in `tests/web-adapters.spec.mjs` rejects any such import (#502).

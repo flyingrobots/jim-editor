@@ -19,7 +19,7 @@ import {
   type FileEntry,
   type FileSystemPort,
 } from '../../ports/file-system.js';
-import { normalizePosix, posixBasename, posixDirname, posixJoin, posixResolve } from '../../domain/posix-path.js';
+import { normalizePosix, posixBasename, posixDirname, posixJoin, posixResolve } from '../../ports/posix-path.js';
 
 export interface WebVirtualFile {
   content: string;
