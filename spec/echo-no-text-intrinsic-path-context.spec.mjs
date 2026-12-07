@@ -91,3 +91,24 @@ test('a doc attribute mentioning path does not block a test-only module', () => 
   });
   assert.deepEqual(scanEchoRevision(echo, revision).hits, []);
 });
+
+// CodeRabbit on #598: a conditional path and an inner `#![path]` give no
+// evidence, so the files they could name stay scanned.
+test('a cfg_attr path or an inner path attribute names no file', () => {
+  const cases = [
+    'mod inner {\n    #[cfg(test)]\n    #[cfg_attr(any(), path = "t.rs")]\n    mod decoy;\n}\n',
+    '#[cfg(test)]\n#[cfg_attr(test, path = "t.rs")]\nmod decoy;\n',
+    'mod inner {\n    #![path = "alt"]\n    #[cfg(test)]\n    #[path = "t.rs"]\n    mod decoy;\n}\n',
+  ];
+  for (const text of cases) assert.deepEqual(targets('crates/x/src/lib.rs', text), [], text);
+});
+
+// CodeRabbit on #598: a commented-out path attribute does not override a default declaration.
+test('a commented-out path attribute does not block a test-only module', () => {
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\n// #[path = "alternate.rs"]\nmod t;\n`,
+    'crates/x/src/t.rs': 'pub fn rope() {}\n',
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits, []);
+});

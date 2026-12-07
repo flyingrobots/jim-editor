@@ -302,7 +302,9 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
     const production = productionText(source);
     if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
     if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn, pathDeclared)) return false;
-    if (declaration.test(source)) declared = true;
+    // Comments are stripped (test items kept), so a commented-out `path`
+    // attribute does not override the default declaration.
+    if (declaration.test(productionText(source, false))) declared = true;
   }
   if (pathDeclared(file)) declared = true;
   memo.set(file, declared);

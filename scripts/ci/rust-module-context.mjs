@@ -4,8 +4,12 @@
 // (#527), for the Echo no-text-intrinsic gate.
 import path from 'node:path';
 
-// The plain string literal a `path` attribute (not `include!`) names.
-const PATH_ATTRIBUTE_LITERAL = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=\s*"([^"\\\n]+)"/g;
+// The plain string literal a direct `path` attribute (not `include!`) names.
+// A `cfg_attr` path applies only when its predicate holds, which the scan
+// cannot establish, so it is no evidence.
+const PATH_ATTRIBUTE_LITERAL = /#\s*\[\s*path\s*=\s*"([^"\\\n]+)"/g;
+// Inner attributes opening a module body; a `path` among them moves the module.
+const INNER_ATTRIBUTES = /^\s*(?:#\s*!\s*\[[^\]]*\]\s*)*/;
 // Comments and string and char literals; their contents cannot open or close
 // a block, and an attribute inside them is not an attribute.
 const LITERAL = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|[bc]?r(#*)"[\s\S]*?"\1|b?"(?:[^"\\]|\\[\s\S])*"|b?'(?:[^'\\\n]|\\[^\n][^'\n]*)'/g;
@@ -61,7 +65,8 @@ function moduleContexts(code, offsets) {
     let name = null;
     if (character === '{') {
       const head = INLINE_MODULE.exec(code.slice(boundary, index));
-      if (head !== null && !/\bpath\b/.test(head[1])) name = head[2];
+      const inner = INNER_ATTRIBUTES.exec(code.slice(index + 1))[0];
+      if (head !== null && !/\bpath\b/.test(head[1]) && !/\bpath\b/.test(inner)) name = head[2];
       boundary = index + 1;
     }
     stack.push({ close, name });
