@@ -228,9 +228,9 @@ that Echo admits.
 
 `rope/probe/BasisRead.edict` is a basis-read witness: the first DL-0159 step
 alone, built with `rope/probe.application.json` and the closure-free lawpack
-`rope/basis-read.lawpack.json`. Echo main `0d1f74a0`'s provider accepts it.
-Echo's runtime admission still refuses the same package as an invalid
-authored-effect program, so it has not executed. Comments sit after the
+`rope/basis-read.lawpack.json`. Built with Ambyte `1f46a521` against Echo
+`d1701c13`'s provider, Echo's runtime admits it and the consumer runs it
+(`rope/runtime/`, #497). Comments sit after the
 `use` lines in every source, because a comment before them breaks Echo's
 source-alias check (echo#1022).
 
