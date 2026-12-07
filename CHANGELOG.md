@@ -8,7 +8,7 @@
 - The shard runner refuses to launch any phase unless the shards partition
   the discovered specs: no empty or unknown shard, duplicated assignment or
   orphaned spec (#517). Before, the verifier compared only the summed count.
-- `npm run i18n:check` (`scripts/gen-i18n.mjs --check`) fails when
+- `node scripts/gen-i18n.mjs --check` fails when
   `src/generated/i18n.ts` differs from what `translations.json` generates, and
   the `quality` job runs it (#541).
 - The issue templates carry `lane:inbox` and `type:<Taskalisk type>`, so a
