@@ -48,7 +48,7 @@ describe('web adapters', () => {
       bufferId: opened.bufferId,
       basisHeadId: replaced.headId,
       startByte: 0,
-      endByte: 64,
+      endByte: 12,
       maxBytes: 64,
     });
     assert.equal(observed.kind, 'observed');
@@ -72,14 +72,14 @@ describe('web adapters', () => {
     it('reports buffer-relative zero-based lines and absolute byte offsets (#500)', async () => {
       const { host, opened } = await openText('a\u00e9\n\u03b2\u03b3\nlast');
       const all = await host.observeWindow({
-        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 64, maxBytes: 64,
+        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 13, maxBytes: 64,
       });
       assert.deepEqual(
         all.lines.map((l) => [l.lineNumber, l.startByte, l.endByte, l.text]),
         [[0, 0, 3, 'a\u00e9'], [1, 4, 8, '\u03b2\u03b3'], [2, 9, 13, 'last']],
       );
       const tail = await host.observeWindow({
-        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 4, endByte: 64, maxBytes: 64,
+        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 4, endByte: 13, maxBytes: 64,
       });
       assert.deepEqual(
         tail.lines.map((l) => [l.lineNumber, l.startByte, l.endByte]),
@@ -93,30 +93,61 @@ describe('web adapters', () => {
         bufferId: opened.bufferId, startByte: 2, endByte: 3, insertText: 'X',
       });
       assert.equal(split.kind, 'obstructed');
-      assert.equal(split.code, 'non-char-boundary');
+      assert.equal(split.code, 'invalid-request');
       const ok = await host.replaceRange({
         bufferId: opened.bufferId, startByte: 1, endByte: 3, insertText: '\u00e8',
       });
       assert.equal(ok.kind, 'applied');
       const seen = await host.observeWindow({
-        bufferId: opened.bufferId, basisHeadId: ok.headId, startByte: 0, endByte: 64, maxBytes: 64,
+        bufferId: opened.bufferId, basisHeadId: ok.headId, startByte: 0, endByte: 4, maxBytes: 64,
       });
       assert.equal(seen.text, 'a\u00e8b');
     });
 
-    it('trims a size-limited observation to character boundaries with matching coordinates (#519)', async () => {
-      const { host, opened } = await openText('a\u00e9\u00e9');
-      const seen = await host.observeWindow({
-        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 64, maxBytes: 4,
-      });
+    // Vectors below are derived by hand from native rope/window.rs `read_window`
+    // and `window_lines` (no native unit vectors exist to import).
+    async function observe(text, startByte, endByte, maxBytes = 64) {
+      const { host, opened } = await openText(text);
+      return host.observeWindow({ bufferId: opened.bufferId, basisHeadId: opened.headId, startByte, endByte, maxBytes });
+    }
+    const shape = (o) => o.lines.map((l) => [l.lineNumber, l.startByte, l.endByte, l.text]);
+
+    it('trims a size-limited observation to a character boundary with matching coordinates (#519)', async () => {
+      const seen = await observe('a\u00e9\u00e9', 0, 5, 4);
       assert.equal(seen.text, 'a\u00e9');
-      assert.equal(seen.startByte, 0);
-      assert.equal(seen.endByte, 3);
-      const inner = await host.observeWindow({
-        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 2, endByte: 64, maxBytes: 64,
-      });
-      assert.equal(inner.startByte, 3);
-      assert.equal(inner.text, '\u00e9');
+      assert.deepEqual([seen.startByte, seen.endByte], [0, 3]);
+      const tail = await observe('a\u00e9\u00e9', 0, 4, 64);
+      assert.deepEqual([tail.text, tail.endByte], ['a\u00e9', 3]);
+    });
+
+    it('refuses a window that is out of range or starts inside a character, as native does (#519)', async () => {
+      for (const [start, end] of [[3, 2], [0, 99], [2, 5]]) {
+        const refused = await observe('a\u00e9\u00e9', start, end);
+        assert.equal(refused.kind, 'obstructed', `${start}..${end}`);
+        assert.equal(refused.code, 'invalid-request');
+      }
+    });
+
+    it('ends a window with the empty line native reports after a trailing newline or for empty text (#500)', async () => {
+      assert.deepEqual(shape(await observe('a\n', 0, 2)), [[0, 0, 1, 'a'], [1, 2, 2, '']]);
+      assert.deepEqual(shape(await observe('', 0, 0)), [[0, 0, 0, '']]);
+      assert.deepEqual(shape(await observe('a\nb', 0, 2)), [[0, 0, 1, 'a'], [1, 2, 2, '']]);
+      assert.deepEqual(shape(await observe('a\nb', 2, 3)), [[1, 2, 3, 'b']]);
+    });
+
+    it('strips a trailing carriage return from line text and end byte, as native does (#500)', async () => {
+      const seen = await observe('a\r\nb\r\n', 0, 6);
+      assert.deepEqual(shape(seen), [[0, 0, 1, 'a'], [1, 3, 4, 'b'], [2, 6, 6, '']]);
+      assert.equal(seen.text, 'a\r\nb\r\n');
+    });
+
+    it('does not consume a sequence number when it refuses an edit (#519)', async () => {
+      const { host, opened } = await openText('a\u00e9b');
+      const refused = await host.replaceRange({ bufferId: opened.bufferId, startByte: 2, endByte: 3, insertText: 'X' });
+      assert.equal(refused.kind, 'obstructed');
+      assert.equal(refused.code, 'invalid-request');
+      const ok = await host.replaceRange({ bufferId: opened.bufferId, startByte: 0, endByte: 0, insertText: 'x' });
+      assert.equal(ok.headId, 'head-2');
     });
 
     it('refuses a checkpoint or observation against a head that is not current (#520)', async () => {
@@ -130,7 +161,7 @@ describe('web adapters', () => {
       assert.equal(stale.kind, 'obstructed');
       assert.equal(stale.code, 'stale-basis');
       const staleRead = await host.observeWindow({
-        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 8, maxBytes: 8,
+        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 4, maxBytes: 8,
       });
       assert.equal(staleRead.kind, 'obstructed');
       assert.equal(staleRead.code, 'stale-basis');

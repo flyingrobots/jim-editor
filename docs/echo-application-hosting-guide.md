@@ -291,12 +291,20 @@ is a single-process, in-memory stand-in that implements the same
   one in-process transition (`web-rcpt-N`, `web-tick-N`, `head-N`); they are
   not Echo receipts and prove nothing outside the page. A real Echo host maps
   the same fields to a witnessed tick receipt and the post-tick head.
-- **Coordinates.** Window lines use the canonical coordinate: a zero-based,
-  buffer-relative line index and absolute byte offsets. Edits and observations
-  refuse or trim at UTF-8 character boundaries (`non-char-boundary`; window
-  edges move inward).
-- **Basis.** The host keeps no history. A checkpoint or observation against any
-  head other than the current one is refused with `stale-basis`.
+- **Coordinates.** Window lines follow native `window_lines`: a zero-based,
+  buffer-relative line index, absolute byte offsets, the terminator (`\n`,
+  then one `\r`) excluded from text and `endByte`, and a final empty line when
+  the window is empty or ends in a newline.
+- **Windows and edits.** Like native `read_window`, an inverted or over-long
+  window and a start inside a character are refused (`invalid-request`); a
+  size limit or an end inside a character trims the end to a boundary. An edit
+  that splits a character is refused with the same code and consumes no
+  sequence number. The vectors in `tests/web-adapters.spec.mjs` are derived by
+  hand from the Rust source, because native has no unit vectors to share.
+- **Basis.** The host keeps no history, so a checkpoint or observation against
+  any head other than the current one is refused with `stale-basis`. That code
+  exists only in the browser host: native reads the named head instead.
+  `replaceRange` carries no basis, so a stale edit cannot be refused.
 - **Retirement.** The stand-in is deleted when the browser build mounts the
   native host's wasm or remote counterpart; until then its behavior is pinned
   by `tests/web-adapters.spec.mjs`.
