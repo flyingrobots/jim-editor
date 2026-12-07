@@ -94,52 +94,68 @@ export interface Tutorial {
   onAdvance(listener: (step: TutorialStep) => void): void;
 }
 
+class TutorialRunner implements Tutorial {
+  private index = 0;
+  private keys: string[] = [];
+  private baseline: string;
+  private text: string;
+  private saved = false;
+  private readonly listeners: Array<(step: TutorialStep) => void> = [];
+
+  constructor(
+    private readonly steps: readonly TutorialStep[],
+    initialText: string,
+  ) {
+    this.baseline = initialText;
+    this.text = initialText;
+  }
+
+  state(): TutorialState {
+    return { index: this.index, done: this.index >= this.steps.length, step: this.steps[this.index] };
+  }
+
+  observeKey(key: string): void {
+    this.keys.push(key);
+    this.check();
+  }
+
+  observeText(next: string): void {
+    this.text = next;
+    this.check();
+  }
+
+  observeSave(): void {
+    this.saved = true;
+    this.check();
+  }
+
+  skip(): void {
+    if (this.index < this.steps.length) this.begin(this.index + 1);
+  }
+
+  reset(): void {
+    this.begin(0);
+  }
+
+  onAdvance(listener: (step: TutorialStep) => void): void {
+    this.listeners.push(listener);
+  }
+
+  private begin(next: number): void {
+    this.index = next;
+    this.keys = [];
+    this.baseline = this.text;
+    this.saved = false;
+  }
+
+  private check(): void {
+    const step = this.steps[this.index];
+    if (!step?.isDone({ keys: this.keys, baseline: this.baseline, text: this.text, saved: this.saved })) return;
+    this.begin(this.index + 1);
+    for (const listener of this.listeners) listener(step);
+  }
+}
+
 export function createTutorial(steps: readonly TutorialStep[], initialText: string): Tutorial {
-  let index = 0;
-  let keys: string[] = [];
-  let baseline = initialText;
-  let text = initialText;
-  let saved = false;
-  const listeners: Array<(step: TutorialStep) => void> = [];
-
-  const begin = (next: number): void => {
-    index = next;
-    keys = [];
-    baseline = text;
-    saved = false;
-  };
-  const advance = (): void => {
-    const finished = steps[index];
-    begin(index + 1);
-    if (finished) for (const listener of listeners) listener(finished);
-  };
-  const check = (): void => {
-    const step = steps[index];
-    if (step?.isDone({ keys, baseline, text, saved })) advance();
-  };
-
-  return {
-    state: () => ({ index, done: index >= steps.length, step: steps[index] }),
-    observeKey(key) {
-      keys.push(key);
-      check();
-    },
-    observeText(next) {
-      text = next;
-      check();
-    },
-    observeSave() {
-      saved = true;
-      check();
-    },
-    skip() {
-      if (index < steps.length) begin(index + 1);
-    },
-    reset() {
-      begin(0);
-    },
-    onAdvance(listener) {
-      listeners.push(listener);
-    },
-  };
+  return new TutorialRunner(steps, initialText);
 }

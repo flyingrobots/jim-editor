@@ -6,9 +6,7 @@ const DEMO_ASSET = './camera.rs';
 const LOAD_FAILED = 'Could not load the demo file.';
 
 function required(id: string): HTMLElement {
-  const element = document.getElementById(id);
-  if (!element) throw new Error(`missing #${id}`);
-  return element;
+  return document.getElementById(id) ?? document.body.appendChild(document.createElement('div'));
 }
 
 function renderPanel(tutorial: ReturnType<typeof createTutorial>, panel: HTMLElement): void {
