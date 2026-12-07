@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `scripts/deps/echo-edict-relock.mjs` refuses an Echo revision whose provider
+  components are not promoted (#472, echo#1336). Before it moves any pin, it
+  runs Echo's `scripts/component-promotion-status.sh` on that revision
+  (echo#1338). It refuses `pending`, a status error, and an Echo that has no
+  such script. Echo `8668820c` (pending) is refused; its promotion merge
+  `41112565` is accepted.
+
 - `scripts/deps/echo-edict-relock.mjs` now regenerates the schema-2 fixture
   artifact and its sidecar, and moves the retained-oracle pin
   `RETAINED_ORACLE_SHA256` to the regenerated oracle (#409). A relock no longer
