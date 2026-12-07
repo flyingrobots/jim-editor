@@ -55,9 +55,3 @@ export const TITLE_SCENE_PREVIEW_INPUT = Object.freeze({
 /** Derived from the catalog, so a new entry cannot silently miss this type. */
 export type TitleScenePreviewInput =
   (typeof TITLE_SCENE_PREVIEW_INPUT)[keyof typeof TITLE_SCENE_PREVIEW_INPUT];
-
-/** Compile-time witness: every catalog key maps to a member of the input type. */
-export const TITLE_SCENE_PREVIEW_INPUT_CATALOG_WITNESS: Readonly<
-  Record<keyof typeof TITLE_SCENE_PREVIEW_INPUT, TitleScenePreviewInput>
-> = TITLE_SCENE_PREVIEW_INPUT;
-
