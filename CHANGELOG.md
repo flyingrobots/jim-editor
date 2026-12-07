@@ -46,7 +46,7 @@
   unchanged.
 
 - The repository moves to `flyingrobots/jim-editor` and the compiler to
-  `ambyte-lang/ambyte` (flyingrobots/jim-warpspace#31). Issue templates, the pinned
+  `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
   compiler checkout in CI, the README and the roadmap planning guide name the
   new locations; the toolchain and build locks are regenerated for the CI
   change. Dated design records and drafts keep their original links, which
