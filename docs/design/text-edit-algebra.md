@@ -100,9 +100,11 @@ whole-file snapshots forward forever.
 - `Fragment`: persistent rope fragment used as inserted material.
 - `Anchor`: logical point or interval with bias and stickiness policy.
 - `Tick`: canonical causal-history append boundary in Echo.
-- [`TickReceipt`](https://github.com/flyingrobots/echo/blob/main/crates/warp-core/src/receipt.rs):
+- [`TickReceipt`](https://github.com/flyingrobots/echo/blob/63b8c44af60fff27973eaaa781c4e026f8d20e1d/crates/warp-core/src/receipt.rs):
   minimal transition receipt emitted from a materialized tick.
-  Every use of "receipt" in this document means a `TickReceipt`.
+  Where this document says "tick receipt" or "receipt" of a tick, it means a
+  `TickReceipt`; a "logical receipt" is the pure `ReplaceRange` output and is
+  not Echo's type.
 - `EditGroup`: editor-facing grouping over one or more ticks for undo/history.
 - `Strand`: alternate head over shared ancestry.
 - `Projection`: file path, Markdown AST, preview, viewport cache, diagnostics,
@@ -221,7 +223,7 @@ the compiler already knows which rope nodes a future edit will touch.
 Boundary: `ReplaceRange` is the logical edit, a pure description of a change to
 a rope root. Scheduler admission is separate and Echo-owned: Echo admits the
 edit as one tick and emits the
-[`TickReceipt`](https://github.com/flyingrobots/echo/blob/main/crates/warp-core/src/receipt.rs).
+[`TickReceipt`](https://github.com/flyingrobots/echo/blob/63b8c44af60fff27973eaaa781c4e026f8d20e1d/crates/warp-core/src/receipt.rs).
 The composition has an executable form: the generated Echo contract defines
 `ReplaceRangeAsTickInput` and `pack_replace_range_as_tick_intent`
 ([`native/jedit-echo-host/src/generated/contract.rs`](../../native/jedit-echo-host/src/generated/contract.rs)),
