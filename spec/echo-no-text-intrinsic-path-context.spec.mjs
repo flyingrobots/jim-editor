@@ -16,6 +16,7 @@ test('a path attribute resolves only against its actual module context', () => {
     ['crates/x/src/ops/mod.rs', '#[cfg(test)]\n#[path = "t.rs"]\nmod t;\n', ['crates/x/src/ops/t.rs']],
     ['crates/x/src/lib.rs', 'mod inner {\n    #[cfg(test)]\n    #[path = "t.rs"]\n    mod t;\n}\n', ['crates/x/src/inner/t.rs']],
     ['crates/x/src/ops.rs', 'pub mod a { mod b {\n    #[path = "t.rs"]\n    mod t;\n} }\n', ['crates/x/src/ops/a/b/t.rs']],
+    ['crates/x/src/foo/main.rs', 'mod inner {\n    #[path = "t.rs"]\n    mod t;\n}\n', ['crates/x/src/foo/main/inner/t.rs']],
     ['crates/x/src/ops.rs', 'mod a { fn f() {} }\n#[path = "t.rs"]\nmod t;\n', ['crates/x/src/t.rs']],
     ['crates/x/src/ops.rs', 'const S: &str = "mod a {";\n#[path = "t.rs"]\nmod t;\n', ['crates/x/src/t.rs']],
   ];

@@ -216,6 +216,9 @@ test('a workspace package name rebound locally is not trusted as that package', 
     `${GENERIC}mod h { pub use ext::decl; }\nh::decl!(x);\n#[cfg(test)]\nmod x;\n`,
     `${GENERIC}use ext as h;\nh::decl!(x);\n#[cfg(test)]\nmod x;\n`,
     `${GENERIC}extern crate ext as h;\nh::decl!(x);\n#[cfg(test)]\nmod x;\n`,
+    `${GENERIC}use ext::h;\nh::decl!(x);\n#[cfg(test)]\nmod x;\n`,
+    `${GENERIC}use ext::{h};\nh::decl!(x);\n#[cfg(test)]\nmod x;\n`,
+    `${GENERIC}use ext::h::{self};\nh::decl!(x);\n#[cfg(test)]\nmod x;\n`,
   ];
   for (const source of cases) {
     const { echo, revision } = fixture({
