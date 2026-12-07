@@ -1,6 +1,7 @@
 import {
   MeshInconsistentWindingError,
   MeshInvertedWindingError,
+  MeshVertexIndexOutOfRangeError,
 } from "../domain/errors.js";
 import type { TitleMeshTriangle, TitleMeshVector3 } from "../ports/title-mesh.js";
 
@@ -168,7 +169,9 @@ function titleMeshTriangleSignedVolume(
   const b = vertices[triangle[1]];
   const c = vertices[triangle[2]];
   if (a == null || b == null || c == null) {
-    return EMPTY_SIGNED_VOLUME;
+    throw new MeshVertexIndexOutOfRangeError(
+      "Title mesh vertex index is out of range.",
+    );
   }
   return dot(a, cross(b, c)) / SIGNED_VOLUME_SIMPLEX_DIVISOR;
 }
