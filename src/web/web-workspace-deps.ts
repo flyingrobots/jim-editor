@@ -20,6 +20,17 @@ import { BijouI18nAdapter } from '../adapters/bijou-i18n-adapter.js';
 import { resolveInitialJeditTheme } from '../ui/jedit-themes.js';
 import type { createWorkspaceRuntime } from '../app/workspace/runtime.js';
 import { createWebEchoHost } from '../adapters/web/web-echo-host.js';
+import {
+  EchoTextHostOutcomeKinds,
+  type EchoTextContractHostPort,
+} from '../ports/echo-text-contract-host.js';
+import {
+  createProductionTextObstruction,
+  ProductionTextObstructionCodes,
+  ProductionTextSessionOutcomeKinds,
+  type ProductionTextExportRequest,
+  type ProductionTextSession,
+} from '../app/workspace/production-text-session.js';
 import type { WebFileSystemBundle } from '../adapters/web/web-filesystem.js';
 
 export type WebWorkspaceRuntimeDependencies = Parameters<typeof createWorkspaceRuntime>[0];
@@ -137,6 +148,45 @@ function createWebJimSettings() {
   };
 }
 
+/**
+ * The browser's production text session. The shared adapter leaves snapshot
+ * export unsupported; the browser host can read any admitted range back, so it
+ * exports the requested range at the requested head and refuses a partial one.
+ */
+function createWebProductionTextSession(host: EchoTextContractHostPort): ProductionTextSession {
+  const base = createWorkspaceProductionTextSession(host);
+  return Object.freeze({
+    ...base,
+    exportSnapshot: async (request: ProductionTextExportRequest) => {
+      const startByte = request.byteRange.startByte.value;
+      const endByte = request.byteRange.endByte.value;
+      const observed = await host.observeWindow({
+        bufferId: request.bufferId,
+        basisHeadId: request.basisHeadId,
+        startByte,
+        endByte,
+        maxBytes: Math.max(0, endByte - startByte),
+      });
+      if (observed.kind === EchoTextHostOutcomeKinds.Obstructed) {
+        return createProductionTextObstruction(ProductionTextObstructionCodes.Export, request.atMs, observed.message);
+      }
+      if (observed.startByte !== startByte || observed.endByte !== endByte) {
+        return createProductionTextObstruction(
+          ProductionTextObstructionCodes.Export,
+          request.atMs,
+          `Export range ${startByte}..${endByte} was not observed whole (${observed.startByte}..${observed.endByte})`,
+        );
+      }
+      return {
+        kind: ProductionTextSessionOutcomeKinds.Exported,
+        text: observed.text,
+        readingId: observed.readingId,
+        basisHeadId: observed.basisHeadId,
+      };
+    },
+  });
+}
+
 export function createWebWorkspaceDependencies(
   options: WebWorkspaceDependenciesOptions,
 ): WebWorkspaceRuntimeDependencies {
@@ -157,7 +207,7 @@ export function createWebWorkspaceDependencies(
     fileSystem: options.fsBundle.fileSystem,
     editorFile: options.fsBundle.editorFile,
     graftDiagnostics,
-    productionTextSession: createWorkspaceProductionTextSession(createWebEchoHost(options.onBufferChanged)),
+    productionTextSession: createWebProductionTextSession(createWebEchoHost(options.onBufferChanged)),
     graftSession,
     sourceHighlighter: highlighter,
     previewHighlighter: highlighter,

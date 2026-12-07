@@ -95,10 +95,60 @@ function renderSurfaceToCanvas(surface: Surface, canvas: HTMLCanvasElement): voi
   }
 }
 
+const SPACE_DOM_KEY = ' ';
+const SPACE_KEY_NAME = 'space';
+const ASCII_LETTER = /^[A-Za-z]$/;
+const IME_PROCESS_KEY_CODE = 229;
+
+/**
+ * Native bindings name a letter by its lowercase key plus `shift`; the browser
+ * reports the produced character. Map to the native representation.
+ */
 function mapDomKey(event: KeyboardEvent): KeyMsg {
   const mapped = KEY_MAP[event.key];
-  const key = mapped ?? (event.key.length === 1 ? event.key : event.key.toLowerCase());
+  if (mapped !== undefined) {
+    return { type: 'key', key: mapped, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
+  }
+  if (event.key === SPACE_DOM_KEY) {
+    return { type: 'key', key: SPACE_KEY_NAME, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
+  }
+  if (ASCII_LETTER.test(event.key)) {
+    const lower = event.key.toLowerCase();
+    return {
+      type: 'key',
+      key: lower,
+      ctrl: event.ctrlKey,
+      alt: event.altKey,
+      shift: event.shiftKey || event.key !== lower,
+    };
+  }
+  const key = event.key.length === 1 ? event.key : event.key.toLowerCase();
   return { type: 'key', key, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
+}
+
+function isCompositionKey(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === IME_PROCESS_KEY_CODE;
+}
+
+function createImeInput(): HTMLTextAreaElement {
+  const input = document.createElement('textarea');
+  input.setAttribute('aria-label', 'Jim editor input');
+  input.setAttribute('autocapitalize', 'off');
+  input.setAttribute('autocomplete', 'off');
+  input.setAttribute('spellcheck', 'false');
+  Object.assign(input.style, {
+    position: 'absolute',
+    left: '0',
+    top: '0',
+    width: '1px',
+    height: '1px',
+    opacity: '0',
+    border: '0',
+    padding: '0',
+    resize: 'none',
+    overflow: 'hidden',
+  });
+  return input;
 }
 
 function createPulseController(isStopped: () => boolean) {
@@ -204,12 +254,47 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     },
   });
   const driver = createRuntimeDriver(createWorkspaceRuntime(deps), canvas);
+  const input = createImeInput();
+  container.append(input);
+  let composing = false;
+  let stopped = false;
+  let delivery: Promise<void> = Promise.resolve();
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey) return;
+    // A key while an IME composes confirms or edits the composition; it is not a command.
+    if (composing || isCompositionKey(event)) return;
     event.preventDefault();
     driver.dispatch(mapDomKey(event));
   };
+  const onCompositionStart = () => {
+    composing = true;
+  };
+  const onCompositionEnd = (event: CompositionEvent) => {
+    composing = false;
+    const text = event.data ?? input.value;
+    input.value = '';
+    const chars = Array.from(text);
+    // The browser host settles every edit in promise callbacks, so one macrotask
+    // between characters lets each edit land before the next one is sent.
+    delivery = delivery.then(async () => {
+      for (const char of chars) {
+        if (stopped) return;
+        driver.dispatch({ type: 'key', key: char, ctrl: false, alt: false, shift: false });
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      }
+    });
+  };
+  const onInput = () => {
+    if (!composing) input.value = '';
+  };
+  const forwardFocus = () => input.focus();
   canvas.addEventListener('keydown', onKeyDown);
+  canvas.addEventListener('focus', forwardFocus);
+  canvas.addEventListener('mousedown', forwardFocus);
+  input.addEventListener('keydown', onKeyDown);
+  input.addEventListener('compositionstart', onCompositionStart);
+  input.addEventListener('compositionend', onCompositionEnd);
+  input.addEventListener('input', onInput);
   return {
     setFile(filePath, content, fileOpts) {
       fsBundle.setFile(filePath, content, fileOpts);
@@ -218,8 +303,15 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     getFile: (filePath) => fsBundle.getFile(filePath)?.content,
     paint: driver.paint,
     stop() {
+      stopped = true;
       driver.stop();
       canvas.removeEventListener('keydown', onKeyDown);
+      canvas.removeEventListener('focus', forwardFocus);
+      canvas.removeEventListener('mousedown', forwardFocus);
+      input.removeEventListener('keydown', onKeyDown);
+      input.removeEventListener('compositionstart', onCompositionStart);
+      input.removeEventListener('compositionend', onCompositionEnd);
+      input.removeEventListener('input', onInput);
     },
   };
 }
