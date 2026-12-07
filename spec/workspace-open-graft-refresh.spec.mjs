@@ -44,3 +44,18 @@ test('opening a file with the Graft drawer open refreshes Graft for the new file
   assert.equal(next.graftRequestId, model.graftRequestId + 1);
   assert.equal(cmds.length, 2);
 });
+
+test('opening through the Files pane skips Graft, and opening the drawer later loads the buffer', async () => {
+  const { createWorkspaceEchoAppHarness } = await import('./workspace-echo-app-harness.mjs');
+  const harness = await createWorkspaceEchoAppHarness({ readings: ['before edit', 'after edit'] });
+  const before = harness.model.graftRequestId;
+
+  await harness.runFirst(await harness.key('enter'));
+  assert.equal(harness.model.editor?.path, '/repo/notes.md');
+  assert.equal(harness.model.graftRequestId, before, 'no Graft read while the drawer is closed');
+  assert.equal(harness.model.graftLoading, false);
+
+  await harness.key('g', { ctrl: true });
+  assert.equal(harness.model.graftDrawerOpen, true);
+  assert.equal(harness.model.graftRequestId, before + 1, 'opening the drawer loads the selected buffer');
+});
