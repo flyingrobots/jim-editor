@@ -104,6 +104,14 @@ describe('browser host: a parser that cannot load (#636)', () => {
   });
 });
 
+describe('a host with no served wasm (#636)', () => {
+  it('falls back to plain text instead of aborting when no assets are given', async () => {
+    const reading = await browserHost(undefined).sourceHighlighter.highlight(windowInput(welcomeText));
+    assert.deepEqual(reading.spans, []);
+    assert.equal(reading.partial, true);
+  });
+});
+
 describe('one class-to-role table for both hosts (#636)', () => {
   it('maps every class the same way native and web do', () => {
     assert.equal(graftSyntaxSpansToSourceHighlights, syntaxSpansToSourceHighlights);

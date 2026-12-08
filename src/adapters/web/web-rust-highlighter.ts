@@ -24,13 +24,21 @@ export const WEB_HIGHLIGHT_RUST_WASM = 'tree-sitter-rust.wasm';
 
 const RUST_EXTENSION = '.rs';
 const FIRST_LINE = 0;
+const HTTP_URL = /^https?:\/\//;
+const NO_WASM_DIRECTORY = 'no served wasm directory outside a browser page';
 const FAILURE_PREFIX = 'Rust highlighting unavailable';
+
+class HighlighterAssetError extends Error {}
 
 interface RustParser {
   parse(text: string): readonly SyntaxSpan[];
 }
 
 function defaultAssets(): WebRustHighlighterAssets {
+  // Outside a page (a Node host, a test) there is no served wasm directory.
+  if (!HTTP_URL.test(import.meta.url)) {
+    throw new HighlighterAssetError(NO_WASM_DIRECTORY);
+  }
   const base = new URL(WEB_HIGHLIGHT_WASM_DIRECTORY, import.meta.url);
   return {
     runtimeWasm: new URL(WEB_HIGHLIGHT_RUNTIME_WASM, base).href,
@@ -38,11 +46,30 @@ function defaultAssets(): WebRustHighlighterAssets {
   };
 }
 
+
+/**
+ * A page URL is fetched here, so a missing file is an ordinary error that falls
+ * back to plain text. Anything else (a path under Node) is handed to the parser.
+ */
+async function readAsset(location: string): Promise<Uint8Array | string> {
+  if (!HTTP_URL.test(location)) {
+    return location;
+  }
+  const response = await fetch(location);
+  if (!response.ok) {
+    throw new HighlighterAssetError(`${location}: HTTP ${response.status}`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 /** Loaded on first use, so the parser and grammar never weigh on the first paint. */
 async function loadRustParser(assets: WebRustHighlighterAssets): Promise<RustParser> {
+  const [runtimeWasm, grammarWasm] = await Promise.all([readAsset(assets.runtimeWasm), readAsset(assets.grammarWasm)]);
   const runtime = (await import('web-tree-sitter')).default;
-  await runtime.init({ locateFile: () => assets.runtimeWasm });
-  const language = await runtime.Language.load(assets.grammarWasm);
+  await runtime.init(typeof runtimeWasm === 'string'
+    ? { locateFile: () => runtimeWasm }
+    : { wasmBinary: runtimeWasm });
+  const language = await runtime.Language.load(grammarWasm);
   const parser = new runtime();
   parser.setLanguage(language);
   return {
