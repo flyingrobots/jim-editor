@@ -157,19 +157,32 @@ function applied(buffer: EchoBuffer, committed: EchoEditCommitted): EchoTextHost
   };
 }
 
+/** Echo already committed the edit, so a failed read-back must not turn the receipt into a refusal. */
+function readAfterCommit(session: EchoSession, buffer: EchoBuffer): EchoEditView | undefined {
+  try {
+    const view = readAll(session, buffer);
+    return isView(view) ? view : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function replaceRange(session: EchoSession, request: EchoTextHostReplaceRequest): EchoTextHostReplaceOutcome {
   const buffer = session.byId.get(request.bufferId);
   if (!buffer) return obstructed('missing-buffer', `Unknown buffer ${request.bufferId}`);
-  // Echo's result carries the next basis; the page never reuses the one it sent.
+  // The port's replace request carries no basis, so the host proposes against the head it last
+  // took from Echo. Echo's result carries the next basis; the page never reuses the one it sent.
   const result = session.api.edit_propose(buffer.handle, buffer.basis, request.startByte, request.endByte, request.insertText);
   if (!result.ok) {
     return refusalOutcome(result.refusal);
   }
   buffer.version += 1;
-  const view = readAll(session, buffer);
-  if (!isView(view)) return refusalOutcome(view);
-  sync(buffer, view);
-  session.onBufferChanged?.(buffer.projectionPath, view.text);
+  buffer.basis = result.committed.basisAfter;
+  const view = readAfterCommit(session, buffer);
+  if (view !== undefined) {
+    sync(buffer, view);
+    session.onBufferChanged?.(buffer.projectionPath, view.text);
+  }
   return applied(buffer, result.committed);
 }
 

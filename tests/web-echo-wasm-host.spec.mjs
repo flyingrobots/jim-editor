@@ -146,4 +146,13 @@ describe('Echo wasm host', () => {
     assert.equal(out.kind, 'obstructed');
     assert.equal(out.code, 'echo-refused');
   });
+
+  it('reports the receipt when the read-back after a commit fails', async () => {
+    const echo = fakeEcho();
+    const { port, opened } = await open(echo);
+    echo.api.edit_read = () => { throw new Error('closed handle'); };
+    const out = await port.replaceRange({ bufferId: opened.bufferId, startByte: 0, endByte: 1, insertText: 'J' });
+    assert.equal(out.kind, 'applied');
+    assert.equal(out.receiptId, 'c1');
+  });
 });
