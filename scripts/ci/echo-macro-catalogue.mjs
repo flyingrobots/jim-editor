@@ -114,7 +114,7 @@ function useBindings(tree) {
       }
       if (token === '*') { globs.push([...prefix, ...segments]); advance(); return true; }
       if (!isName(token) || token === 'as') return false;
-      segments.push(token);
+      segments.push(token.replace(/^r#/, ''));
       advance();
       if (token === '::') { advance(); continue; }
       let bound = segments[segments.length - 1];
