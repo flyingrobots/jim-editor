@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Echo no-text-intrinsic scan reads Rust block comments as nesting and
+  treats a `mod` inside macro tokens (parentheses, brackets, or a `name!` or
+  `macro_rules!` brace body) as no declaration, so neither can exempt a file
+  the build still compiles (#614). Both Echo pins still scan with 0 hits.
 - The Pages site edits through Echo's real `warp-wasm` host (#618): the demo
   passes it to Jim as `echoAuthority`, so the footer shows `Echo` and
   `echo · tick N`, `:about` shows the tagline, `:receipts` lists the receipts
