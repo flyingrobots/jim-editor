@@ -6,9 +6,11 @@ import { createJimBrowserRuntime } from './jim-browser-runtime.js';
 type WorkspaceRuntimeMsg = Parameters<ReturnType<typeof createWorkspaceRuntime>['update']>[0];
 
 type WebCmdCapabilities = Parameters<Cmd<WorkspaceRuntimeMsg>>[1];
-import { CELL_H, CELL_W, renderSurfaceToCanvas } from './canvas-presenter.js';
+import { fitGrid, measureCellMetrics, renderSurfaceToCanvas } from './canvas-presenter.js';
 import { createWebFileSystem, type WebStorageLike } from '../adapters/web/web-filesystem.js';
-import { createWebWorkspaceDependencies } from '../adapters/web/web-workspace-deps.js';
+import { createWebWorkspaceDependencies } from './web-workspace-deps.js';
+import type { EchoReceiptLoggedHost } from '../adapters/echo-receipt-log-host.js';
+import type { PlatformLinkOpenerPort } from '../ports/platform-link-opener.js';
 
 export interface MountJimBrowserOptions {
   readonly files: Readonly<Record<string, { readonly content: string; readonly readOnly?: boolean }>>;
@@ -17,7 +19,17 @@ export interface MountJimBrowserOptions {
   readonly storage?: WebStorageLike;
   readonly onChange?: (filePath: string, content: string) => void;
   readonly onSave?: (filePath: string, content: string) => void;
+  /** An Echo host behind a receipt log; without it Jim is a local preview. */
+  readonly echoAuthority?: EchoReceiptLoggedHost;
+  /** Defaults to opening a new tab with `window.open`. */
+  readonly linkOpener?: PlatformLinkOpenerPort;
 }
+
+const browserLinkOpener: PlatformLinkOpenerPort = {
+  open: (url) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  },
+};
 
 export interface JimBrowserFileOptions {
   readonly readOnly?: boolean;
@@ -95,6 +107,8 @@ function createCanvasElement(container: HTMLElement): HTMLCanvasElement {
   canvas.style.height = '100%';
   canvas.style.display = 'block';
   canvas.tabIndex = 0;
+  // Jim draws its own focus edge; the browser's outline would box the canvas.
+  canvas.style.outline = 'none';
   container.replaceChildren(canvas);
   return canvas;
 }
@@ -144,34 +158,87 @@ function createRuntimeDriver(
 
 // Layout size, not the transformed bounding rectangle: a scaled or rotated
 // container keeps the grid its layout box can hold.
-function gridSize(container: HTMLElement): { columns: number; rows: number } {
-  return {
-    columns: Math.max(40, Math.floor((container.clientWidth || 640) / CELL_W)),
-    rows: Math.max(16, Math.floor((container.clientHeight || 440) / CELL_H)),
-  };
+function gridSize(container: HTMLElement, canvas: HTMLCanvasElement): { columns: number; rows: number } {
+  const metrics = measureCellMetrics(canvas.getContext('2d'), window.devicePixelRatio || 1);
+  const fit = fitGrid(container.clientWidth || 640, container.clientHeight || 440, metrics);
+  return { columns: Math.max(40, fit.columns), rows: Math.max(16, fit.rows) };
 }
 
 function observeGrid(
   container: HTMLElement,
+  canvas: HTMLCanvasElement,
   initial: { columns: number; rows: number },
   dispatch: (msg: WorkspaceRuntimeMsg) => void,
+  repaint: () => void,
 ): ResizeObserver | undefined {
   if (typeof ResizeObserver === 'undefined') return undefined;
-  let last = initial;
+  // `initial` is shared by both watchers and updated in place, so neither compares against a stale grid.
+  const last = initial;
   const observer = new ResizeObserver(() => {
-    const next = gridSize(container);
-    if (next.columns === last.columns && next.rows === last.rows) return;
-    last = next;
+    const next = gridSize(container, canvas);
+    if (next.columns === last.columns && next.rows === last.rows) {
+      repaint();
+      return;
+    }
+    last.columns = next.columns;
+    last.rows = next.rows;
     dispatch({ type: 'resize', columns: next.columns, rows: next.rows });
   });
   observer.observe(container);
   return observer;
 }
 
+// A zoom or a move to another display changes the device-pixel ratio without resizing the box.
+function observeDpr(
+  container: HTMLElement,
+  canvas: HTMLCanvasElement,
+  initial: { columns: number; rows: number },
+  dispatch: (msg: WorkspaceRuntimeMsg) => void,
+  repaint: () => void,
+): () => void {
+  if (typeof window.matchMedia !== 'function') return () => {};
+  // `initial` is shared by both watchers and updated in place, so neither compares against a stale grid.
+  const last = initial;
+  let query: MediaQueryList | undefined;
+  const onChange = () => {
+    query?.removeEventListener('change', onChange);
+    const next = gridSize(container, canvas);
+    if (next.columns !== last.columns || next.rows !== last.rows) {
+      last.columns = next.columns;
+    last.rows = next.rows;
+      dispatch({ type: 'resize', columns: next.columns, rows: next.rows });
+    } else {
+      repaint();
+    }
+    watch();
+  };
+  const watch = () => {
+    query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    query.addEventListener('change', onChange);
+  };
+  watch();
+  return () => query?.removeEventListener('change', onChange);
+}
+
+function watchLayout(
+  container: HTMLElement,
+  canvas: HTMLCanvasElement,
+  grid: { columns: number; rows: number },
+  dispatch: (msg: WorkspaceRuntimeMsg) => void,
+  repaint: () => void,
+): () => void {
+  const observer = observeGrid(container, canvas, grid, dispatch, repaint);
+  const stopDprWatch = observeDpr(container, canvas, grid, dispatch, repaint);
+  return () => {
+    observer?.disconnect();
+    stopDprWatch();
+  };
+}
+
 export function mountJimBrowser(container: HTMLElement, options: MountJimBrowserOptions): JimBrowserHandle {
   const fsBundle = createWebFileSystem(options.files, { storage: options.storage, onSave: options.onSave });
-  const grid = gridSize(container);
   const canvas = createCanvasElement(container);
+  const grid = gridSize(container, canvas);
   const deps = createWebWorkspaceDependencies({
     fsBundle,
     initialColumns: grid.columns,
@@ -180,6 +247,8 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     onBufferChanged: (path, text) => {
       if (path) options.onChange?.(path, text);
     },
+    linkOpener: options.linkOpener ?? browserLinkOpener,
+    ...(options.echoAuthority === undefined ? {} : { echoAuthority: options.echoAuthority }),
   });
   const driver = createRuntimeDriver(createJimBrowserRuntime(deps, { fsBundle, initialFile: options.initialFile }), canvas);
   const onKeyDown = (event: KeyboardEvent) => {
@@ -188,7 +257,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     driver.dispatch(mapDomKey(event));
   };
   canvas.addEventListener('keydown', onKeyDown);
-  const observer = observeGrid(container, grid, driver.dispatch);
+  const stopWatching = watchLayout(container, canvas, grid, driver.dispatch, driver.paint);
   return {
     setFile(filePath, content, fileOpts) {
       fsBundle.setFile(filePath, content, fileOpts);
@@ -198,7 +267,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     paint: driver.paint,
     stop() {
       driver.stop();
-      observer?.disconnect();
+      stopWatching();
       canvas.removeEventListener('keydown', onKeyDown);
     },
   };

@@ -209,6 +209,8 @@ export function moduleMacroResolver(definitions, catalogued = () => false, works
     if (callee.kind === 'derive' && BUILTIN_DERIVES.has(callee.name) && (STD_ROOTS.includes(callee.root)
       || (callee.root === '' && !shadowing() && !(tainted && localGlob()) && ![...text.matchAll(/\buse\b[^;]*;/g)]
         .some(([item]) => named(callee.name).test(item) && rebinds(item))))) return false;
+    // A helper attribute can be shadowed by an item some `pub use` takes from another crate into a module a local glob imports.
+    if (callee.kind === 'attribute' && callee.root === '' && tainted && localGlob()) return true;
     if (callee.kind !== 'bang') return (callee.root !== '' && unknown(callee.root)) || !catalogued(callee, text, user);
     if (STD_ROOTS.includes(callee.root)) return !NON_DECLARING_MACROS.has(callee.name);
     if (callee.root !== '' && unknown(callee.root)) return true;
