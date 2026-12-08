@@ -127,6 +127,8 @@ test('globs from local modules and plain workspace crates are inert; proc-macro 
   for (const head of ['extern crate evil;\nuse self::evil::*;', 'use ::evil as e;\nuse self::e::*;', 'use evil;\nuse crate::evil::*;', 'use ::evil;\nuse self::{evil::*};',
     '#![no_std]\nextern crate evil as std;\nuse std::*;']) kept(withLib(head));
   for (const lib of ['extern crate evil;\npub use self::evil::*;', 'use ::evil;\npub use self::evil::*;']) kept({ ...withLib('use h::*;'), 'crates/h/src/lib.rs': lib });
+  // Review finding: an external macro in the glob's crate can expand to a re-export, so a macro-opaque crate is not plain.
+  kept({ ...withLib('use serde::{Serialize};\nuse h::*;'), 'crates/h/src/lib.rs': 'evil::exports!();\n' });
   // Baker Street round 5: a glob through a module named like the helper may be an alias of it.
   for (const head of ['use super::serde::*;', 'use crate::serde::*;', 'use self::{serde::*};']) kept(withLib(head));
   // controls: a glob of a real local module, and std, stay inert

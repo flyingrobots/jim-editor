@@ -13,7 +13,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { MACRO_CATALOGUE, catalogueResolver, crateNames, mayReexport } from './echo-macro-catalogue.mjs';
+import { MACRO_CATALOGUE, catalogueResolver, crateNames } from './echo-macro-catalogue.mjs';
+import { workspaceGlobJudge } from './echo-workspace-globs.mjs';
+import { literalEnd, withoutLiterals } from './rust-literals.mjs';
 import { declaresDefaultModule, exactPathAttributeTargets } from './rust-module-context.mjs';
 import { externalReexports, macroDefinitions, mayDeclareModules, moduleMacroResolver } from './echo-macro-resolver.mjs';
 
@@ -165,39 +167,6 @@ const SEMICOLON_ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const(?!
 
 const ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|type|let|fn|impl|mod|struct|enum|trait|use|extern|macro_rules!|unsafe|async)\b|^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:union|default)\s+[A-Za-z_]/;
 // `union` and `default` are keywords only before a name, so `union: u8` is a field.
-
-/** `text` with every string and char literal blanked (line breaks kept): what its tokens are, not what its data says. */
-export function withoutLiterals(text) {
-  const out = text.split('');
-  for (let index = 0; index < text.length;) {
-    const end = literalEnd(text, index);
-    if (end > index) {
-      for (let cursor = index; cursor < end; cursor += 1) if (out[cursor] !== '\n') out[cursor] = ' ';
-      index = end;
-    } else index += 1;
-  }
-  return out.join('');
-}
-
-// The end of a string or char literal starting at `index`, or `index` if none starts there.
-function literalEnd(source, index) {
-  const raw = /^[bc]?r(#*)"/.exec(source.slice(index, index + 260));
-  if (raw !== null && (index === 0 || !/[A-Za-z0-9_]/.test(source[index - 1]))) {
-    const close = source.indexOf(`"${raw[1]}`, index + raw[0].length);
-    return close === -1 ? source.length : close + 1 + raw[1].length;
-  }
-  const quote = source[index];
-  if (quote === '"') {
-    let cursor = index + 1;
-    while (cursor < source.length && source[cursor] !== quote) cursor += source[cursor] === '\\' ? 2 : 1;
-    return cursor + 1;
-  }
-  if (quote === '\'') {
-    const char = /^'(\\.[^']*|[^'\\])'/.exec(source.slice(index, index + 16));
-    if (char !== null) return index + char[0].length;
-  }
-  return index;
-}
 
 /** Forbidden names in one file's production text: [{ line, name, text }]. */
 export function forbiddenNames(source, file = 'x.rs') {
@@ -455,38 +424,9 @@ export function scanEchoRevision(echoRepository, revision) {
     for (const [, alias] of text(file).matchAll(/\bas\s+([A-Za-z_][A-Za-z0-9_]*)\s*[;,}]/g)) external.add(alias);
   }
   const reexports = new Set(rust.filter(byPath).flatMap((file) => [...externalReexports(text(file), (root) => external.has(root))]));
-  // A glob from a workspace crate is inert only if that crate cannot bring in
-  // a proc-macro attribute: it is not a proc-macro crate and does not depend on
-  // one (a plain crate can `pub use` another's macros). The manifest is not
-  // parsed: any `proc-macro` or `proc_macro` text marks the crate (fail closed),
-  // and any mention of a marked crate's name or path marks its dependents.
-  const manifestOf = (crate) => read(crate === '' ? 'Cargo.toml' : `${crate}/Cargo.toml`) ?? '';
-  const procCrates = [...crateRoots].filter((crate) => /proc[-_]macro/.test(manifestOf(crate)));
-  const mentions = (manifest, crate) => [packageOf(crate), crate.split('/').pop()].filter(Boolean)
-    .some((name) => new RegExp(`(?<![A-Za-z0-9_-])${name.replace(/[-_]/g, '[-_]')}(?![A-Za-z0-9_-])`).test(manifest));
-  // A crate that `pub use`s the helper's name, a glob, or a path it cannot read
-  // may re-export an attribute macro of that name, so it is not plain either.
-  // A manifest that renames a dependency (`h = { package = "evil" }`, or a
-  // `[dependencies.h]` table with `package`) makes `h` another crate in the
-  // crates that rename it, so every crate named by such a key is not plain.
-  const renamedKeys = new Set();
-  for (const crate of crateRoots) {
-    let header = '';
-    for (const line of manifestOf(crate).split('\n')) {
-      const table = /^\s*\[(.*)\]\s*$/.exec(line);
-      if (table !== null) { header = table[1]; continue; }
-      if (!/\bpackage\s*=/.test(line)) continue;
-      const key = /^\s*"?([A-Za-z0-9_-]+)"?\s*=\s*\{/.exec(line)?.[1] ?? /dependencies\.\s*"?([A-Za-z0-9_-]+)"?\s*$/.exec(header)?.[1];
-      renamedKeys.add((key ?? '*').replace(/-/g, '_'));
-    }
-  }
-  // A macro body holding a `use` can re-export with a visibility it takes as an argument.
-  const macroUses = (crate) => (crateFiles.get(crate) ?? []).some((file) => macroDefinitions(text(file)).some(([, body]) => /\buse\b/.test(body)));
-  const plainCrates = new Map([...crateRoots]
-    .filter((crate) => !procCrates.includes(crate) && !procCrates.some((proc) => mentions(manifestOf(crate), proc)) && !macroUses(crate))
-    .map((crate) => [packageOf(crate).replace(/-/g, '_'), crate]).filter(([name]) => name !== ''));
-  const plainWorkspace = (root, helper) => plainCrates.has(root) && !renamedKeys.has('*') && !renamedKeys.has(root)
-    && !(crateFiles.get(plainCrates.get(root)) ?? []).some((file) => mayReexport(text(file), helper));
+  // A glob from a workspace crate is inert only if that crate cannot bring in an attribute macro (#633).
+  const plainWorkspace = workspaceGlobJudge({ crateRoots, manifestOf: (crate) => read(crate === '' ? 'Cargo.toml' : `${crate}/Cargo.toml`) ?? '',
+    packageOf, crateFiles, text, macroOpaque: () => macroOpaque });
   const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? '', plainWorkspace), workspace,
     { reexports, externalRoot: (root) => external.has(root) });
   let named = new Set();
