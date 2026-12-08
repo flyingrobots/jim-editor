@@ -455,8 +455,17 @@ export function scanEchoRevision(echoRepository, revision) {
     for (const [, alias] of text(file).matchAll(/\bas\s+([A-Za-z_][A-Za-z0-9_]*)\s*[;,}]/g)) external.add(alias);
   }
   const reexports = new Set(rust.filter(byPath).flatMap((file) => [...externalReexports(text(file), (root) => external.has(root))]));
-  // Only a proc-macro crate exports an attribute macro, so a glob from any other workspace crate cannot shadow a helper.
-  const plainWorkspace = new Set([...crateRoots].filter((crate) => !/^\s*proc-macro\s*=\s*true\b/m.test(read(crate === '' ? 'Cargo.toml' : `${crate}/Cargo.toml`) ?? ''))
+  // A glob from a workspace crate is inert only if that crate cannot bring in
+  // a proc-macro attribute: it is not a proc-macro crate and does not depend on
+  // one (a plain crate can `pub use` another's macros). The manifest is not
+  // parsed: any `proc-macro` or `proc_macro` text marks the crate (fail closed),
+  // and any mention of a marked crate's name or path marks its dependents.
+  const manifestOf = (crate) => read(crate === '' ? 'Cargo.toml' : `${crate}/Cargo.toml`) ?? '';
+  const procCrates = [...crateRoots].filter((crate) => /proc[-_]macro/.test(manifestOf(crate)));
+  const mentions = (manifest, crate) => [packageOf(crate), crate.split('/').pop()].filter(Boolean)
+    .some((name) => new RegExp(`(?<![A-Za-z0-9_-])${name.replace(/[-_]/g, '[-_]')}(?![A-Za-z0-9_-])`).test(manifest));
+  const plainWorkspace = new Set([...crateRoots]
+    .filter((crate) => !procCrates.includes(crate) && !procCrates.some((proc) => mentions(manifestOf(crate), proc)))
     .map(packageOf).filter(Boolean).map((name) => name.replace(/-/g, '_')));
   const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? '', (root) => plainWorkspace.has(root)), workspace,
     { reexports, externalRoot: (root) => external.has(root) });

@@ -95,6 +95,15 @@ test('globs from local modules and plain workspace crates are inert; proc-macro 
   assert.deepEqual(hitsOf(crate('use super::*;\nuse self::{a::*};')), []);
   const proc = { ...plain, 'crates/h/Cargo.toml': '[package]\nname = "h"\n\n[lib]\nproc-macro = true\n' };
   assert.ok(hitsOf(proc).includes('crates/x/examples/e.rs'));
+  // Baker Street F1: every spelling of the proc-macro key marks the crate.
+  for (const toml of ['lib = { proc-macro = true }', 'lib.proc-macro = true', '[lib]\nproc_macro = true', '[lib]\n"proc-macro" = true']) {
+    const manifest = toml.startsWith('[') ? `[package]\nname = "h"\n\n${toml}\n` : `[package]\nname = "h"\n${toml}\n`;
+    assert.ok(hitsOf({ ...plain, 'crates/h/Cargo.toml': manifest }).includes('crates/x/examples/e.rs'), toml);
+  }
+  // Baker Street F2: a plain crate that depends on (and so may re-export) a proc-macro workspace crate is not inert.
+  const reexport = { ...plain, 'crates/h/Cargo.toml': '[package]\nname = "h"\n\n[dependencies]\npm = { path = "../pm" }\n',
+    'crates/h/src/lib.rs': 'pub use pm::*;\n', 'crates/pm/Cargo.toml': '[package]\nname = "pm"\n\n[lib]\nproc-macro = true\n', 'crates/pm/src/lib.rs': 'pub fn p() {}\n' };
+  assert.ok(hitsOf(reexport).includes('crates/x/examples/e.rs'));
   const tainted = { ...crate('mod m;\nuse self::m::*;'), 'Cargo.lock': `${LOCK}\n[[package]]\nname = "evil"\nversion = "1.0.0"\n`, 'crates/x/src/m.rs': 'pub use evil::serde;\n' };
   assert.ok(hitsOf(tainted).includes('crates/x/examples/e.rs'));
 });
