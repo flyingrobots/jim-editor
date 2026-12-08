@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The Ambyte package chain runs as three parallel CI jobs and caches what cargo
+  builds for the pinned Ambyte and Echo commits (#670). The proof harness, the
+  bounded-read chain and the rope runtime with the W9 mutation and calibration
+  each run every command they ran before, and each ends with the clean-checkout
+  check. `check` requires all three, and the wiring spec binds every command to
+  its job. The job `edict / replace-range package and pure runtime chain` keeps
+  its name.
+
 - The `echo / no text intrinsic` scan no longer counts Echo's test-only module
   chains and example targets as production (#633). A `#[cfg(test)] #[path]`
   module is proven test-only even when its crate holds a `macro_rules!` that
