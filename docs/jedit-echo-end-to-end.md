@@ -359,7 +359,7 @@ Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f83104
 
 `native/jedit-echo-host/tests/replace_range_tick.rs` runs Jim's compiled
 ReplaceRange as an authored-effect Action through `tick_once`, pinned to Echo
-`d1701c135ee8eec577303408483317de3867d9c0` and Ambyte `1f46a521` (#436, repinned by #460, #473 and #475). The
+`20c793bc76e5a17b41e5f9ceca8e4072ef0ce2e4` and Ambyte `1f46a521` (#436, repinned by #460, #473, #475 and #623). The
 package fixture (`tests/fixtures/replace-range-candidate`) is built through
 Echo's provider path from Jim's source. Its program carries an
 `effect_profile` (`ambyte-tariff/3`, constant bound 51,739,957,024 units) and a

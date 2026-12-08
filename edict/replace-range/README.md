@@ -36,7 +36,7 @@ flat-text targets, and the build closure includes both test sources.
 
 The toolchain pins the Ambyte compiler commit `1f46a521459f57058fe0083c6b7e59d019e5035d`
 (on `design/ambyte-language`, after ambyte-lang/ambyte#455) and Echo main
-`d1701c135ee8eec577303408483317de3867d9c0` (echo#1355, jedit#475). The generated
+`20c793bc76e5a17b41e5f9ceca8e4072ef0ce2e4` (echo#1403 line, jim-editor#623; previously `d1701c13`, echo#1355, jedit#475). The generated
 build and executable-subject locks bind the changed source, vendor publication,
 provider and test closure. The relock reproduces the locked package and
 verifier-report bytes on macOS; the required CI job checks the package chain on
