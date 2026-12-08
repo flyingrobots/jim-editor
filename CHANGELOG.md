@@ -21,7 +21,6 @@
   Regression fixtures and controls are in
   `spec/echo-no-text-intrinsic-633.spec.mjs`.
 
-
 - The browser highlights Rust (#636). A web `SourceHighlighter` parses with
   `web-tree-sitter` and the Rust grammar from `tree-sitter-wasms`, loaded on
   the first Rust highlight so the page paints plain text first; if the parser

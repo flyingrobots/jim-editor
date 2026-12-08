@@ -353,7 +353,7 @@ At that Echo pin authored-effect Actions could not commit yet
 (flyingrobots/echo#1226, flyingrobots/echo#1227). From Echo `2801f9d9` they
 commit and recover; see the ReplaceRange section below.
 
-Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`; it passes at the current pin, Echo `d1701c135ee8eec577303408483317de3867d9c0`).
+Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`; it last passed at Echo `d1701c135ee8eec577303408483317de3867d9c0`, the pin before #624; the current pin is Echo `20c793bc76e5a17b41e5f9ceca8e4072ef0ce2e4`).
 
 ## ReplaceRange through Echo's tick, with recovery
 
