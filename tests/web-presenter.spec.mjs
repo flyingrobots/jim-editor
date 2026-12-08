@@ -272,7 +272,7 @@ describe('browser mount layout and painting', () => {
     const before = dom.ctxCalls.fills;
     observer.cb();
     assert.ok(dom.ctxCalls.fills > before, 'the observer compares against the grid the dpr watcher recorded');
-    assert.equal(dom.canvas.width, 840, 'the model followed the box back to the original grid');
+    assert.equal(dom.canvas.width, 93 * cellMetrics(1).cellWDev, 'the model followed the box back to the original grid');
     handle.stop();
   });
 
