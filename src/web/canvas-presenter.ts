@@ -66,8 +66,8 @@ export function backingSize(
   viewCssH = 0,
 ): { width: number; height: number } {
   return {
-    width: Math.max(1, columns * m.cellWDev, Math.round(viewCssW * m.dpr)),
-    height: Math.max(1, rows * m.cellHDev, Math.round(viewCssH * m.dpr)),
+    width: Math.max(1, columns * m.cellWDev, Math.floor(viewCssW * m.dpr)),
+    height: Math.max(1, rows * m.cellHDev, Math.floor(viewCssH * m.dpr)),
   };
 }
 
