@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderSurfaceToCanvas, drawSurfaceCell, cellMetrics, cellRect, backingSize, fitGrid, paintRowBackgrounds, FONT_STACK } from '../dist/web/canvas-presenter.js';
 import { mountJimBrowser } from '../dist/web/mount-jim-browser.js';
@@ -171,12 +171,20 @@ describe('canvas sizing against the viewport', () => {
   }
   const surface = { width: 40, height: 16, get: () => ({ char: ' ' }) };
 
+  let savedWindow;
+  beforeEach(() => {
+    savedWindow = globalThis.window;
+  });
+  afterEach(() => {
+    globalThis.window = savedWindow;
+  });
+
   it('fills a large viewport 1:1 in device pixels', () => {
     globalThis.window = { devicePixelRatio: 2 };
     const canvas = fakeCanvas(1000, 700);
     renderSurfaceToCanvas(surface, canvas);
     assert.deepEqual([canvas.width, canvas.height], [2000, 1400]);
-    assert.deepEqual([canvas.style.width, canvas.style.height], ['100%', '100%']);
+    assert.deepEqual([canvas.style.width, canvas.style.height], ['1000px', '700px']);
   });
 
   it('gives an oversized minimum grid its own CSS box instead of scaling it', () => {
@@ -207,12 +215,40 @@ describe('browser mount layout and painting', () => {
     assert.ok(dom.ctxCalls.fills > before, 'a changed layout repaints');
     const afterResize = dom.ctxCalls.fills;
     observer.cb();
-    assert.equal(dom.ctxCalls.fills, afterResize, 'an unchanged grid is left alone');
+    assert.ok(dom.ctxCalls.fills > afterResize, 'a same-grid resize still repaints at the new box');
+    const afterRepaint = dom.ctxCalls.fills;
     handle.stop();
     assert.deepEqual(observer.observing, []);
     dom.container.clientWidth = 400;
     observer.cb();
-    assert.equal(dom.ctxCalls.fills, afterResize, 'no updates after stop');
+    assert.equal(dom.ctxCalls.fills, afterRepaint, 'no updates after stop');
+  });
+
+  it('repaints at the new scale when the device-pixel ratio changes but the grid does not', async () => {
+    const dom = installFakeDom();
+    const queries = [];
+    globalThis.window.matchMedia = (q) => {
+      const entry = { q, listeners: new Set() };
+      queries.push(entry);
+      return {
+        addEventListener: (_t, f) => entry.listeners.add(f),
+        removeEventListener: (_t, f) => entry.listeners.delete(f),
+      };
+    };
+    const handle = mountJimBrowser(dom.container, {
+      files: { '/workspace/a.txt': { content: 'hi' } },
+      initialFile: '/workspace/a.txt',
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(queries.length, 1);
+    assert.match(queries[0].q, /resolution: 1dppx/);
+    const before = dom.ctxCalls.fills;
+    for (const f of [...queries[0].listeners]) f();
+    assert.ok(dom.ctxCalls.fills > before, 'a dpr change repaints even when the grid is unchanged');
+    assert.equal(queries[0].listeners.size, 0, 'the spent query is released');
+    assert.equal(queries.length, 2, 'a fresh query watches the current ratio');
+    handle.stop();
+    assert.equal(queries[1].listeners.size, 0, 'stop releases the watch');
   });
 
   it('leaves the canvas alone when an update does not change the model', async () => {

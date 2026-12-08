@@ -169,12 +169,16 @@ function observeGrid(
   canvas: HTMLCanvasElement,
   initial: { columns: number; rows: number },
   dispatch: (msg: WorkspaceRuntimeMsg) => void,
+  repaint: () => void,
 ): ResizeObserver | undefined {
   if (typeof ResizeObserver === 'undefined') return undefined;
   let last = initial;
   const observer = new ResizeObserver(() => {
     const next = gridSize(container, canvas);
-    if (next.columns === last.columns && next.rows === last.rows) return;
+    if (next.columns === last.columns && next.rows === last.rows) {
+      repaint();
+      return;
+    }
     last = next;
     dispatch({ type: 'resize', columns: next.columns, rows: next.rows });
   });
@@ -188,6 +192,7 @@ function observeDpr(
   canvas: HTMLCanvasElement,
   initial: { columns: number; rows: number },
   dispatch: (msg: WorkspaceRuntimeMsg) => void,
+  repaint: () => void,
 ): () => void {
   if (typeof window.matchMedia !== 'function') return () => {};
   let last = initial;
@@ -198,6 +203,8 @@ function observeDpr(
     if (next.columns !== last.columns || next.rows !== last.rows) {
       last = next;
       dispatch({ type: 'resize', columns: next.columns, rows: next.rows });
+    } else {
+      repaint();
     }
     watch();
   };
@@ -214,9 +221,10 @@ function watchLayout(
   canvas: HTMLCanvasElement,
   grid: { columns: number; rows: number },
   dispatch: (msg: WorkspaceRuntimeMsg) => void,
+  repaint: () => void,
 ): () => void {
-  const observer = observeGrid(container, canvas, grid, dispatch);
-  const stopDprWatch = observeDpr(container, canvas, grid, dispatch);
+  const observer = observeGrid(container, canvas, grid, dispatch, repaint);
+  const stopDprWatch = observeDpr(container, canvas, grid, dispatch, repaint);
   return () => {
     observer?.disconnect();
     stopDprWatch();
@@ -245,7 +253,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     driver.dispatch(mapDomKey(event));
   };
   canvas.addEventListener('keydown', onKeyDown);
-  const stopWatching = watchLayout(container, canvas, grid, driver.dispatch);
+  const stopWatching = watchLayout(container, canvas, grid, driver.dispatch, driver.paint);
   return {
     setFile(filePath, content, fileOpts) {
       fsBundle.setFile(filePath, content, fileOpts);

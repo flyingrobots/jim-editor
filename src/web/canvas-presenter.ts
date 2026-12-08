@@ -178,7 +178,7 @@ function viewportOf(canvas: HTMLCanvasElement): { w: number; h: number } {
   return { w: host?.clientWidth || canvas.clientWidth || 0, h: host?.clientHeight || canvas.clientHeight || 0 };
 }
 
-/** Size the backing store 1:1 with device pixels; an oversized grid gets its own CSS box instead of being scaled. */
+/** Size the backing store 1:1 with device pixels and give the canvas the matching CSS box. */
 function sizeCanvas(canvas: HTMLCanvasElement, surface: Surface, m: CellMetrics): { width: number; height: number } {
   const view = viewportOf(canvas);
   const { width, height } = backingSize(surface.width, surface.height, m, view.w, view.h);
@@ -186,9 +186,9 @@ function sizeCanvas(canvas: HTMLCanvasElement, surface: Surface, m: CellMetrics)
     canvas.width = width;
     canvas.height = height;
   }
-  const oversized = width > Math.round(view.w * m.dpr) || height > Math.round(view.h * m.dpr);
-  canvas.style.width = oversized ? `${width / m.dpr}px` : '100%';
-  canvas.style.height = oversized ? `${height / m.dpr}px` : '100%';
+  // An explicit CSS box of backing pixels / dpr keeps the mapping 1:1 even when the grid is larger than the viewport.
+  canvas.style.width = `${width / m.dpr}px`;
+  canvas.style.height = `${height / m.dpr}px`;
   return { width, height };
 }
 
