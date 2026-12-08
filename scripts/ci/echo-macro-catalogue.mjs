@@ -150,7 +150,7 @@ function mayBind(text, name, inertRoot) {
   const bound = aliased(text);
   for (const parsed of parsedUses) {
     if (parsed.names.has(name)) return true;
-    if (parsed.globs.some((path) => path.includes(name) || !inertGlob(path, bound, inertRoot))) return true;
+    if (parsed.globs.some((path) => path.includes(name) || !inertGlob(path, bound, modulesOf(text), inertRoot))) return true;
   }
   return /\buse\b(?![^;]*;)/.test(text);
 }
@@ -158,20 +158,27 @@ function mayBind(text, name, inertRoot) {
 // Names `text` binds with `extern crate`, which can alias an outside crate onto any root a glob names.
 function aliased(text) {
   const names = new Set();
-  for (const [, crate, alias] of text.matchAll(/\bextern\s+crate\s+((?:r#)?[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?/g)) names.add(alias ?? crate);
+  const raw = (name) => name.replace(/^r#/, '');
+  for (const [, crate, alias] of text.matchAll(/\bextern\s+crate\s+((?:r#)?[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+((?:r#)?[A-Za-z_][A-Za-z0-9_]*))?/g)) names.add(raw(alias ?? crate));
   for (const [, tree] of text.matchAll(/\buse\b([^;]*);/g)) for (const name of useBindings(tree)?.names ?? []) names.add(name);
   return names;
+}
+
+// Names of the modules `text` declares (`mod h;`, `mod h { .. }`).
+function modulesOf(text) {
+  return new Set([...text.matchAll(/\bmod\s+(?:r#)?([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]));
 }
 
 // A glob is inert when its root is the standard library or this crate's scope
 // and the segment that follows is not a name the text bound to an outside
 // crate, or when `inertRoot` vouches for the root. A bound root (an alias of
 // `std`, or a rebound workspace name) is never inert.
-function inertGlob(path, bound, inertRoot) {
+function inertGlob(path, bound, modules, inertRoot) {
   const [root, next] = path;
   if (root === undefined || bound.has(root)) return false;
   if (INERT_GLOB_ROOTS.includes(root)) return !(['self', 'crate', 'super'].includes(root) && next !== undefined && bound.has(next));
-  return inertRoot(root);
+  // A module declared here shadows a workspace crate of the same name.
+  return !modules.has(root) && inertRoot(root);
 }
 
 /**
@@ -184,7 +191,7 @@ export function mayReexport(text, name) {
   for (const [, tree] of text.matchAll(/\bpub(?:\s*\([^)]*\))?\s+use\b([^;]*);/g)) {
     const parsed = useBindings(tree);
     if (parsed === null || parsed.names.has(name)) return true;
-    if (parsed.globs.some((path) => path.includes(name) || !inertGlob(path, aliased(text), () => false))) return true;
+    if (parsed.globs.some((path) => path.includes(name) || !inertGlob(path, aliased(text), new Set(), () => false))) return true;
   }
   return false;
 }

@@ -29,7 +29,7 @@ export function literalEnd(source, index) {
     return cursor + 1;
   }
   if (quote === '\'') {
-    const char = /^'(\\.[^']*|[^'\\])'/.exec(source.slice(index, index + 16));
+    const char = /^'(\\.[^']*|[^'\\])'/u.exec(source.slice(index, index + 16));
     if (char !== null) return index + char[0].length;
   }
   return index;

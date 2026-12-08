@@ -131,6 +131,14 @@ test('globs from local modules and plain workspace crates are inert; proc-macro 
   kept({ ...withLib('use serde::{Serialize};\nuse h::*;'), 'crates/h/src/lib.rs': 'evil::exports!();\n' });
   // Review finding: a registry package of the same name as a workspace crate makes the glob root ambiguous.
   kept({ ...withLib('use serde::{Serialize};\nuse h::*;'), 'Cargo.lock': `${LOCK}\n[[package]]\nname = "h"\nversion = "0.1.0"\n\n[[package]]\nname = "h"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n` });
+  // CodeRabbit findings: a raw-identifier alias, a local module that shadows the glob root, and an astral char literal.
+  kept(withLib('#![no_std]\nextern crate evil as r#std;\nuse std::*;'));
+  kept({ ...withLib('use serde::{Serialize};\nmod h;\nuse h::*;'), 'crates/x/src/h.rs': 'pub use evil::serde;\n', 'Cargo.lock': evil });
+  kept({ ...withLib('use serde::{Serialize};\nmod h { pub use evil::serde; }\nuse h::*;'), 'Cargo.lock': evil });
+  const astral = (char) => ({ ...crate(`pub const C: [char; 2] = ['${char}', '"'];\nmod inner { mod t_tests; }\n`),
+    'crates/x/src/lib.rs': `${GENERIC}pub const C: [char; 2] = ['${char}', '"'];\n#[cfg(test)]\n#[path = "inner/t_tests.rs"]\nmod g;\nmod inner { mod t_tests; }\n`,
+    'crates/x/src/inner/t_tests.rs': ROPE });
+  for (const char of ['a', '🦀']) assert.ok(hitsOf(astral(char)).includes('crates/x/src/inner/t_tests.rs'), char);
   // Baker Street round 6: a macro judged in round 1 must be judged again once its glob's crate turns opaque, and an unresolved include! makes a crate opaque too.
   kept({ ...withLib('use serde::{Serialize};\nmacro_rules! m { () => { use h::*; } }\nm!();'), 'crates/h/src/lib.rs': 'evil::exports!();\n' });
   kept({ ...withLib('use serde::{Serialize};\nuse h::*;'), 'crates/h/src/lib.rs': 'include!(concat!(env!("OUT_DIR"), "/g.rs"));\n' });
