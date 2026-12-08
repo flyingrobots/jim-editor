@@ -173,15 +173,30 @@ export function paintRowBackgrounds(
   flush(surface.width);
 }
 
-export function renderSurfaceToCanvas(surface: Surface, canvas: HTMLCanvasElement): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const m = measureCellMetrics(ctx, window.devicePixelRatio || 1);
-  const { width, height } = backingSize(surface.width, surface.height, m, canvas.clientWidth || 0, canvas.clientHeight || 0);
+function viewportOf(canvas: HTMLCanvasElement): { w: number; h: number } {
+  const host = canvas.parentElement;
+  return { w: host?.clientWidth || canvas.clientWidth || 0, h: host?.clientHeight || canvas.clientHeight || 0 };
+}
+
+/** Size the backing store 1:1 with device pixels; an oversized grid gets its own CSS box instead of being scaled. */
+function sizeCanvas(canvas: HTMLCanvasElement, surface: Surface, m: CellMetrics): { width: number; height: number } {
+  const view = viewportOf(canvas);
+  const { width, height } = backingSize(surface.width, surface.height, m, view.w, view.h);
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
     canvas.height = height;
   }
+  const oversized = width > Math.round(view.w * m.dpr) || height > Math.round(view.h * m.dpr);
+  canvas.style.width = oversized ? `${width / m.dpr}px` : '100%';
+  canvas.style.height = oversized ? `${height / m.dpr}px` : '100%';
+  return { width, height };
+}
+
+export function renderSurfaceToCanvas(surface: Surface, canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const m = measureCellMetrics(ctx, window.devicePixelRatio || 1);
+  const { width, height } = sizeCanvas(canvas, surface, m);
   // Device-pixel space: every rectangle below is an integer, so nothing antialiases.
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = PAGE_BG;

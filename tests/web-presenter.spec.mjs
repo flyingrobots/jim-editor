@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawSurfaceCell, cellMetrics, cellRect, backingSize, fitGrid, paintRowBackgrounds, FONT_STACK } from '../dist/web/canvas-presenter.js';
+import { renderSurfaceToCanvas, drawSurfaceCell, cellMetrics, cellRect, backingSize, fitGrid, paintRowBackgrounds, FONT_STACK } from '../dist/web/canvas-presenter.js';
 import { mountJimBrowser } from '../dist/web/mount-jim-browser.js';
 
 function recorder() {
@@ -156,6 +156,37 @@ describe('whole-pixel cell metrics', () => {
   it('uses an explicit monospace font stack', () => {
     assert.match(FONT_STACK, /Menlo/);
     assert.match(FONT_STACK, /monospace$/);
+  });
+});
+
+describe('canvas sizing against the viewport', () => {
+  function fakeCanvas(hostW, hostH) {
+    return {
+      style: {},
+      width: 0,
+      height: 0,
+      parentElement: { clientWidth: hostW, clientHeight: hostH },
+      getContext: () => ({ setTransform() {}, fillRect() {}, fillText() {} }),
+    };
+  }
+  const surface = { width: 40, height: 16, get: () => ({ char: ' ' }) };
+
+  it('fills a large viewport 1:1 in device pixels', () => {
+    globalThis.window = { devicePixelRatio: 2 };
+    const canvas = fakeCanvas(1000, 700);
+    renderSurfaceToCanvas(surface, canvas);
+    assert.deepEqual([canvas.width, canvas.height], [2000, 1400]);
+    assert.deepEqual([canvas.style.width, canvas.style.height], ['100%', '100%']);
+  });
+
+  it('gives an oversized minimum grid its own CSS box instead of scaling it', () => {
+    globalThis.window = { devicePixelRatio: 2 };
+    const canvas = fakeCanvas(300, 200);
+    renderSurfaceToCanvas(surface, canvas);
+    const m = cellMetrics(2);
+    assert.equal(canvas.width, 40 * m.cellWDev);
+    assert.equal(canvas.style.width, `${canvas.width / 2}px`);
+    assert.equal(canvas.style.height, `${canvas.height / 2}px`);
   });
 });
 

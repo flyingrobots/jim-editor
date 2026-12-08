@@ -182,6 +182,47 @@ function observeGrid(
   return observer;
 }
 
+// A zoom or a move to another display changes the device-pixel ratio without resizing the box.
+function observeDpr(
+  container: HTMLElement,
+  canvas: HTMLCanvasElement,
+  initial: { columns: number; rows: number },
+  dispatch: (msg: WorkspaceRuntimeMsg) => void,
+): () => void {
+  if (typeof window.matchMedia !== 'function') return () => {};
+  let last = initial;
+  let query: MediaQueryList | undefined;
+  const onChange = () => {
+    query?.removeEventListener('change', onChange);
+    const next = gridSize(container, canvas);
+    if (next.columns !== last.columns || next.rows !== last.rows) {
+      last = next;
+      dispatch({ type: 'resize', columns: next.columns, rows: next.rows });
+    }
+    watch();
+  };
+  const watch = () => {
+    query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    query.addEventListener('change', onChange);
+  };
+  watch();
+  return () => query?.removeEventListener('change', onChange);
+}
+
+function watchLayout(
+  container: HTMLElement,
+  canvas: HTMLCanvasElement,
+  grid: { columns: number; rows: number },
+  dispatch: (msg: WorkspaceRuntimeMsg) => void,
+): () => void {
+  const observer = observeGrid(container, canvas, grid, dispatch);
+  const stopDprWatch = observeDpr(container, canvas, grid, dispatch);
+  return () => {
+    observer?.disconnect();
+    stopDprWatch();
+  };
+}
+
 export function mountJimBrowser(container: HTMLElement, options: MountJimBrowserOptions): JimBrowserHandle {
   const fsBundle = createWebFileSystem(options.files, { storage: options.storage, onSave: options.onSave });
   const canvas = createCanvasElement(container);
@@ -204,7 +245,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     driver.dispatch(mapDomKey(event));
   };
   canvas.addEventListener('keydown', onKeyDown);
-  const observer = observeGrid(container, canvas, grid, driver.dispatch);
+  const stopWatching = watchLayout(container, canvas, grid, driver.dispatch);
   return {
     setFile(filePath, content, fileOpts) {
       fsBundle.setFile(filePath, content, fileOpts);
@@ -214,7 +255,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     paint: driver.paint,
     stop() {
       driver.stop();
-      observer?.disconnect();
+      stopWatching();
       canvas.removeEventListener('keydown', onKeyDown);
     },
   };
