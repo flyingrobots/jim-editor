@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- An admitted edit whose read-back fails no longer wedges the editor (#679). The
+  obstructed edit result now carries the basis from Echo's commit receipt. The
+  workspace records it as the head still owed a reading and re-reads at exactly
+  that head (never a guessed one); a keystroke that arrives while the re-read is
+  still owed re-reads instead of editing at the old head, so the editor cannot be
+  left refusing every edit with `stale-basis`. Only a reading at the receipt's
+  head settles it.
+
 - An edit now carries the head the caller observed (#578). The edit-host port's
   `replaceRange` request has a required `basisHeadId`, taken from the reading the
   editor shows and passed through the workspace edit commands and the production

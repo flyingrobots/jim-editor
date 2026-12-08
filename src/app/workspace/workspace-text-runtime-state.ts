@@ -21,6 +21,7 @@ import {
   workspaceTextAuthorityWithExport,
   workspaceTextAuthorityWithObstruction,
 } from './workspace-text-authority.js';
+import { workspaceTextAuthorityWithUnobservedBasis } from './workspace-text-unobserved-basis.js';
 import { WorkspaceTextResultKinds, type WorkspaceTextAppliedResult, type WorkspaceTextOpenedResult } from './workspace-text-results.js';
 import {
   dependentEditBlockedIssue,
@@ -32,7 +33,11 @@ import {
   textExportResultTargetsAuthority,
   textReadResultTargetsAuthority,
 } from './workspace-text-result-guards.js';
-import { createWorkspaceTextCheckpointCmd } from './workspace-text-commands.js';
+import {
+  createWorkspaceTextCheckpointCmd,
+  createWorkspaceTextReadCmd,
+  workspaceTextApertureFromEditor,
+} from './workspace-text-commands.js';
 import { editorFromWorkspaceTextLines, workspaceModelWithTextAuthorityEditor } from './workspace-text-reading-cache.js';
 import {
   receivedJeditCommandEventForRequest,
@@ -239,15 +244,36 @@ function applyTextEditObstruction(
   if (msg.result.kind !== WorkspaceTextResultKinds.Obstructed) {
     return [model, []];
   }
+  const admitted = msg.result.admittedTextBasis;
+  const obstructedAuthority = workspaceTextAuthorityWithObstruction(authority, msg.requestId, msg.result.issue);
   const obstructed = {
     ...model,
-    textAuthority: workspaceTextAuthorityWithObstruction(authority, msg.requestId, msg.result.issue),
+    textAuthority: admitted == null
+      ? obstructedAuthority
+      : workspaceTextAuthorityWithUnobservedBasis(obstructedAuthority, admitted),
   };
-  return pushRuntimeIssueToast(
+  const [toasted, toastCommands] = pushRuntimeIssueToast(
     obstructed,
     msg.result.issue,
     deps.createNotificationTickCmd,
   );
+  if (admitted == null || model.editor == null) {
+    return [toasted, toastCommands];
+  }
+  // Echo admitted the edit but the read-back failed: re-read at the receipt's head, never a guessed one.
+  const requestId = toasted.textRequestId + 1;
+  return [{ ...toasted, textRequestId: requestId }, [
+    ...toastCommands,
+    createWorkspaceTextReadCmd({
+      requestId,
+      filePath: authority.filePath,
+      bufferId: authority.bufferId,
+      ...admitted,
+      productionTextSession: deps.productionTextSession,
+      atMs: deps.nowMs(),
+      aperture: workspaceTextApertureFromEditor(model.editor, editorViewport(model).height),
+    }),
+  ]];
 }
 
 function applyBlockedDependentTextEdit(
