@@ -127,6 +127,8 @@ test('globs from local modules and plain workspace crates are inert; proc-macro 
   for (const head of ['extern crate evil;\nuse self::evil::*;', 'use ::evil as e;\nuse self::e::*;', 'use evil;\nuse crate::evil::*;', 'use ::evil;\nuse self::{evil::*};',
     '#![no_std]\nextern crate evil as std;\nuse std::*;']) kept(withLib(head));
   for (const lib of ['extern crate evil;\npub use self::evil::*;', 'use ::evil;\npub use self::evil::*;']) kept({ ...withLib('use h::*;'), 'crates/h/src/lib.rs': lib });
+  // Baker Street round 5: a glob through a module named like the helper may be an alias of it.
+  for (const head of ['use super::serde::*;', 'use crate::serde::*;', 'use self::{serde::*};']) kept(withLib(head));
   // controls: a glob of a real local module, and std, stay inert
   assert.deepEqual(hitsOf(withLib('mod inner { pub fn f() {} }\nuse self::inner::*;\nuse std::collections::*;')), []);
   assert.deepEqual(hitsOf(withLib('use h::*;')), []);

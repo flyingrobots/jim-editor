@@ -150,7 +150,7 @@ function mayBind(text, name, inertRoot) {
   const bound = aliased(text);
   for (const parsed of parsedUses) {
     if (parsed.names.has(name)) return true;
-    if (parsed.globs.some((path) => !inertGlob(path, bound, inertRoot))) return true;
+    if (parsed.globs.some((path) => path.includes(name) || !inertGlob(path, bound, inertRoot))) return true;
   }
   return /\buse\b(?![^;]*;)/.test(text);
 }
@@ -184,7 +184,7 @@ export function mayReexport(text, name) {
   for (const [, tree] of text.matchAll(/\bpub(?:\s*\([^)]*\))?\s+use\b([^;]*);/g)) {
     const parsed = useBindings(tree);
     if (parsed === null || parsed.names.has(name)) return true;
-    if (parsed.globs.some((path) => !inertGlob(path, aliased(text), () => false))) return true;
+    if (parsed.globs.some((path) => path.includes(name) || !inertGlob(path, aliased(text), () => false))) return true;
   }
   return false;
 }
