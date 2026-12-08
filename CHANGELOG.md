@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A Vim operator edit (`dw`, `cw`, `d$` and the like) now sends the byte range
+  the operator selected in its Echo edit intent (#591). The planner used to
+  recover the range from a common-prefix/suffix diff of the before and after
+  text, which picked a different occurrence when the surrounding text repeats
+  (`ab ab ab` with the cursor on the second `ab`). The editor state now records
+  the operator's text range, and the planner converts it to UTF-8 byte offsets
+  and uses the diff only when no matching operator range is recorded.
+
 - The Pages site edits through Echo's real `warp-wasm` host (#618): the demo
   passes it to Jim as `echoAuthority`, so the footer shows `Echo` and
   `echo · tick N`, `:about` shows the tagline, `:receipts` lists the receipts
