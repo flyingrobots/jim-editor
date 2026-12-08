@@ -20,7 +20,10 @@ case "$*" in
   *"git/trees"*) echo treesha ;;
   *"git/commits"*) echo commitsha ;;
   *"--method PUT"*) [[ ${FAKE_PUT_FAILS:-} == 1 ]] && exit 1 ;;
-  *"contents/entries/"*) [[ ${FAKE_ENTRY_EXISTS:-} == 1 ]] || exit 1 ;;
+  *"contents/entries/"*)
+    [[ ${FAKE_ENTRY_EXISTS:-} == 1 ]] && exit 0
+    [[ ${FAKE_LOOKUP_ERROR:-} == 1 ]] && { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+    echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
 exit 0
 """
@@ -36,7 +39,7 @@ def run_store(**fake):
         entry.write_text(ENTRY_TEXT)
         log = tmp / "log"
         env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "FAKE_LOG": str(log), "GH_TOKEN": "t",
-               "GITHUB_REPOSITORY": "o/r", "MERGE_SHA": SHA, "PR_NUMBER": "7",
+               "GITHUB_REPOSITORY": "o/r", "LEDGER_RETRY_DELAY_SECONDS": "0", "MERGE_SHA": SHA, "PR_NUMBER": "7",
                **{k: str(v) for k, v in fake.items()}}
         done = subprocess.run([str(SCRIPT), str(entry)], capture_output=True, text=True, env=env)
         calls = log.read_text().splitlines() if log.exists() else []
@@ -73,6 +76,12 @@ class Store(unittest.TestCase):
         done, calls = run_store(FAKE_REF_EXISTS=1, FAKE_PUT_FAILS=1)
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(len(puts(calls)), 3)
+
+    def test_a_failed_lookup_is_retried_and_never_treated_as_absent(self):
+        done, calls = run_store(FAKE_REF_EXISTS=1, FAKE_LOOKUP_ERROR=1)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(puts(calls), [])
+        self.assertEqual(len([c for c in calls if "contents/entries/" in c]), 3)
 
     def test_nothing_is_ever_written_to_the_default_branch(self):
         _, calls = run_store()

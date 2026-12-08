@@ -247,6 +247,32 @@ class Ledger(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertEqual(out.stdout, "## [0.2.0] - 2026-12-07\n\n- (#7) Accepted entry.\n")
 
+    def test_cli_release_refuses_a_pr_missing_from_the_ledger_unless_allowed(self):
+        script = ROOT / "scripts/changelog_sections.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                    check=True, capture_output=True, text=True,
+                ).stdout.strip()
+
+            git("init", "-q", "-b", "main")
+            (Path(tmp) / "CHANGELOG.md").write_text("# Changelog\n\n## Unreleased\n")
+            git("add", "CHANGELOG.md")
+            git("commit", "-q", "-m", "base")
+            base = git("rev-parse", "HEAD")
+            git("commit", "-q", "--allow-empty", "-m", "feat: lost entry (#8)")
+            git("branch", "empty-ledger")
+            args = [sys.executable, str(script), "release", base, "HEAD", "0.2.0", "--date", "2026-12-07",
+                    "--ledger-ref", "empty-ledger"]
+            refused = subprocess.run([*args, "--write"], capture_output=True, text=True, cwd=tmp)
+            self.assertEqual(refused.returncode, 1)
+            self.assertIn("#8", refused.stderr)
+            self.assertEqual((Path(tmp) / "CHANGELOG.md").read_text(), "# Changelog\n\n## Unreleased\n")
+            allowed = subprocess.run([*args, "--allow-missing"], capture_output=True, text=True, cwd=tmp)
+            self.assertEqual(allowed.returncode, 0)
+            self.assertIn("warning: #8", allowed.stderr)
+
     def test_cli_record_refuses_a_malformed_merge_sha(self):
         env = {**os.environ, "PR_BODY": "x", "PR_NUMBER": "7", "MERGE_SHA": "abc", "MERGED_AT": "", "BASE_REF": "main"}
         run = subprocess.run(

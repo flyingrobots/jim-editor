@@ -17,12 +17,14 @@ Usage:
       the Changelog Ledger workflow stores under `entries/<merge sha>.json` on
       the `changelog-ledger` branch.
   changelog_sections.py release FROM TO VERSION [--date YYYY-MM-DD] [--write]
-                                [--ledger-ref REF]
+                                [--ledger-ref REF] [--allow-missing]
       List the commits on the first-parent line FROM..TO, read each one's
       ledger entry (default REF origin/changelog-ledger), and print the release
       section, or fold it into CHANGELOG.md with --write. The live PR body is
       never read, so editing a PR description after the merge cannot change the
-      release notes.
+      release notes. A PR commit with no valid ledger entry, or whose entry has
+      no valid section, fails the run (exit 1, nothing written) unless
+      --allow-missing says the omission is accepted.
 """
 from __future__ import annotations
 
@@ -341,7 +343,12 @@ def _release(args: List[str]) -> int:
     prs, _ = release_prs(_git_commits(base, head), _ledger_loader(ref))
     section, missing = render_release(version, date, prs)
     for number in missing:
-        print(f"warning: #{number} has no valid ledger entry or `## Changelog` section; not rendered", file=sys.stderr)
+        print(f"{'warning' if '--allow-missing' in args else 'error'}: #{number} has no valid ledger entry or "
+              "`## Changelog` section; not rendered", file=sys.stderr)
+    if missing and "--allow-missing" not in args:
+        print("refusing to release with PRs missing from the notes; re-run the Changelog Ledger run for each "
+              "(it replays the merge-time body), or pass --allow-missing", file=sys.stderr)
+        return 1
     if "--write" in args:
         path = Path("CHANGELOG.md")
         path.write_text(insert_release(path.read_text(), section))

@@ -5,7 +5,8 @@ name: Changelog Ledger
 # moment of the merge, so editing the description afterwards cannot change it. One file per merge
 # commit, `entries/<merge sha>.json`, on the `changelog-ledger` branch. Nothing is ever pushed to
 # the default branch, an existing entry is never overwritten, and release generation reads only this
-# ledger. The pull request's code is never checked out or run: its body is data in an environment
+# ledger. A run that fails or is cancelled is repaired by re-running it: GitHub replays the original
+# event payload, so the body is still the one at merge. The pull request's code is never checked out or run: its body is data in an environment
 # variable and the script is the default branch's copy.
 on:
   pull_request_target:
@@ -15,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: changelog-ledger
+  group: changelog-ledger-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 
 jobs:

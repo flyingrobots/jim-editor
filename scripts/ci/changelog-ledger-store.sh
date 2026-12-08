@@ -22,7 +22,8 @@ main() {
   local branch=changelog-ledger
   local api="repos/$repo"
   local path="entries/$sha.json"
-  local attempt max_attempts=3
+  local attempt max_attempts=3 lookup_status=0
+  local retry_delay_seconds=${LEDGER_RETRY_DELAY_SECONDS:-2}
 
   [[ $sha =~ ^[0-9a-f]{40}$ ]] || {
     printf 'MERGE_SHA is not a full commit id: %s\n' "$sha" >&2 || :
@@ -38,19 +39,33 @@ main() {
   fi
 
   for ((attempt = 1; attempt <= max_attempts; attempt++)); do
-    if gh api "$api/contents/$path?ref=$branch" >/dev/null 2>&1; then
+    if entry_exists "$api" "$branch" "$path"; then
       printf 'ledger entry for %s already exists; left untouched\n' "$sha"
       return 0
+    elif ((lookup_status == 1)); then
+      # Absent (404): write it. The API refuses a PUT to an existing path without its blob id.
+      if gh api --method PUT "$api/contents/$path" \
+        -f message="ledger: #$pr at $sha" \
+        -f branch="$branch" \
+        -f content="$(base64 <"$entry_file" | tr -d '\n')" >/dev/null; then
+        printf 'recorded #%s at %s\n' "$pr" "$sha"
+        return 0
+      fi
     fi
-    if gh api --method PUT "$api/contents/$path" \
-      -f message="ledger: #$pr at $sha" \
-      -f branch="$branch" \
-      -f content="$(base64 <"$entry_file" | tr -d '\n')" >/dev/null; then
-      printf 'recorded #%s at %s\n' "$pr" "$sha"
-      return 0
-    fi
-    printf 'write attempt %d of %d failed\n' "$attempt" "$max_attempts" >&2 || :
+    printf 'attempt %d of %d failed\n' "$attempt" "$max_attempts" >&2 || :
+    ((attempt < max_attempts)) && sleep $((attempt * retry_delay_seconds))
   done
+  return 1
+}
+
+# Sets lookup_status: 0 = exists, 1 = absent (HTTP 404), 2 = the lookup itself failed. Returns 0 only for exists.
+entry_exists() {
+  local output
+  if output=$(gh api "$1/contents/$3?ref=$2" 2>&1); then
+    lookup_status=0
+    return 0
+  fi
+  if [[ $output == *"404"* || $output == *"Not Found"* ]]; then lookup_status=1; else lookup_status=2; fi
   return 1
 }
 
