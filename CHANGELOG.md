@@ -7,8 +7,6 @@
   branch; later edits to a description cannot change them. A `PR Changelog`
   check refuses a missing section and any edit to this file (#645).
 
-||||||| b0b6ff8
-
 - A Pages workflow builds the demo site and deploys it to
   `flyingrobots.github.io/jim-editor` (#617). Only its deploy job gets
   `pages: write` and `id-token: write`; a new spec holds every workflow to the
