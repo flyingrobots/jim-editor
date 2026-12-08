@@ -41,7 +41,7 @@ describe('browser canvas presenter cells', () => {
     drawSurfaceCell(space.ctx, { char: ' ', fgRGB: [9, 9, 9], modifiers: ['underline'] }, 2, 1);
     assert.equal(space.calls.filter((c) => c[0] === 'text').length, 0);
     assert.deepEqual(space.calls.filter((c) => c[0] === 'rect'), [
-      ['rect', 16, 17 + 17 - 2, 8, 1],
+      ['rect', 2 * cellMetrics(1).cellWDev, 17 + 17 - 2, cellMetrics(1).cellWDev, 1],
     ]);
     const letter = recorder();
     drawSurfaceCell(letter.ctx, { char: 'x', modifiers: ['underline'] }, 0, 0);

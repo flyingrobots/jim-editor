@@ -6,7 +6,7 @@ import { createJimBrowserRuntime } from './jim-browser-runtime.js';
 type WorkspaceRuntimeMsg = Parameters<ReturnType<typeof createWorkspaceRuntime>['update']>[0];
 
 type WebCmdCapabilities = Parameters<Cmd<WorkspaceRuntimeMsg>>[1];
-import { CELL_H, CELL_W, renderSurfaceToCanvas } from './canvas-presenter.js';
+import { fitGrid, measureCellMetrics, renderSurfaceToCanvas } from './canvas-presenter.js';
 import { createWebFileSystem, type WebStorageLike } from '../adapters/web/web-filesystem.js';
 import { createWebWorkspaceDependencies } from './web-workspace-deps.js';
 import type { EchoReceiptLoggedHost } from '../adapters/echo-receipt-log-host.js';
@@ -158,22 +158,22 @@ function createRuntimeDriver(
 
 // Layout size, not the transformed bounding rectangle: a scaled or rotated
 // container keeps the grid its layout box can hold.
-function gridSize(container: HTMLElement): { columns: number; rows: number } {
-  return {
-    columns: Math.max(40, Math.floor((container.clientWidth || 640) / CELL_W)),
-    rows: Math.max(16, Math.floor((container.clientHeight || 440) / CELL_H)),
-  };
+function gridSize(container: HTMLElement, canvas: HTMLCanvasElement): { columns: number; rows: number } {
+  const metrics = measureCellMetrics(canvas.getContext('2d'), window.devicePixelRatio || 1);
+  const fit = fitGrid(container.clientWidth || 640, container.clientHeight || 440, metrics);
+  return { columns: Math.max(40, fit.columns), rows: Math.max(16, fit.rows) };
 }
 
 function observeGrid(
   container: HTMLElement,
+  canvas: HTMLCanvasElement,
   initial: { columns: number; rows: number },
   dispatch: (msg: WorkspaceRuntimeMsg) => void,
 ): ResizeObserver | undefined {
   if (typeof ResizeObserver === 'undefined') return undefined;
   let last = initial;
   const observer = new ResizeObserver(() => {
-    const next = gridSize(container);
+    const next = gridSize(container, canvas);
     if (next.columns === last.columns && next.rows === last.rows) return;
     last = next;
     dispatch({ type: 'resize', columns: next.columns, rows: next.rows });
@@ -184,8 +184,8 @@ function observeGrid(
 
 export function mountJimBrowser(container: HTMLElement, options: MountJimBrowserOptions): JimBrowserHandle {
   const fsBundle = createWebFileSystem(options.files, { storage: options.storage, onSave: options.onSave });
-  const grid = gridSize(container);
   const canvas = createCanvasElement(container);
+  const grid = gridSize(container, canvas);
   const deps = createWebWorkspaceDependencies({
     fsBundle,
     initialColumns: grid.columns,
@@ -204,7 +204,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     driver.dispatch(mapDomKey(event));
   };
   canvas.addEventListener('keydown', onKeyDown);
-  const observer = observeGrid(container, grid, driver.dispatch);
+  const observer = observeGrid(container, canvas, grid, driver.dispatch);
   return {
     setFile(filePath, content, fileOpts) {
       fsBundle.setFile(filePath, content, fileOpts);
