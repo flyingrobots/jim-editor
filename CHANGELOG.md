@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- The Pages site edits through Echo's real `warp-wasm` host (#618): the demo
+  passes it to Jim as `echoAuthority`, so the footer shows `Echo` and
+  `echo · tick N`, `:about` shows the tagline, `:receipts` lists the receipts
+  Echo returned (its refusal rows also include refusals the host adapter makes itself), and `:try-stale` and `:try-unknown` show the host refusing a
+  read at a head other than Echo's current one. The page keeps no text. The
+  vendored module is pinned to Echo `dac5712e` (a reproducible CI build, run 47984868832) with its digests and a path-leak scan checked. If it
+  cannot load, the page stays the labelled local preview. The WAL is in memory.
+  Echo's edit read issues only text and a `{digest, tick}` basis, so the host
+  now labels the worldline, reading, observer and policy identities it reports
+  as `host-local:` (distinct per buffer), marks the observation
+  `provenance: host-local` (every producer now states `echo-issued` or
+  `host-local`; a missing value is treated as not Echo-issued), and the
+  workspace session records the materialization with `identitySource:
+  host-local`. The labels also ride in-band on the reading, observer, policy and
+  coordinate values, so no consumer sees them unlabelled. A committed edit
+  keeps its committed byte length if the read-back fails.
+
 - The `echo / no text intrinsic` scan no longer counts Echo's test-only module
   chains and example targets as production (#633). A `#[cfg(test)] #[path]`
   module is proven test-only even when its crate holds a `macro_rules!` that
