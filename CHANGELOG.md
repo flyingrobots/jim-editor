@@ -9,6 +9,28 @@
   vendored module is pinned to Echo `dac5712e` (a reproducible CI build, run 47984868832) with its digests and a path-leak scan checked. If it
   cannot load, the page stays the labelled local preview. The WAL is in memory.
 
+- The `echo / no text intrinsic` scan no longer counts Echo's test-only module
+  chains and example targets as production (#633). A `#[cfg(test)] #[path]`
+  module is proven test-only even when its crate holds a `macro_rules!` that
+  cannot declare a module or a string that mentions `mod` or `include!`, and a
+  `use` path that only traverses a crate (`use serde::{Deserialize, Serialize};`)
+  no longer counts as binding the crate's name beside its helper attributes
+  (`#[serde(..)]`). Names that are bound (`use serde;`, `use x as serde;`,
+  `use serde::{self, ..};`, `use x::serde;`), an unresolved glob, a glob from a
+  proc-macro crate (or a crate that depends on or re-exports one), a glob whose root a manifest renames or the file rebinds, and anything unparseable still keep the file scanned.
+  Regression fixtures and controls are in
+  `spec/echo-no-text-intrinsic-633.spec.mjs`.
+
+
+- The browser highlights Rust (#636). A web `SourceHighlighter` parses with
+  `web-tree-sitter` and the Rust grammar from `tree-sitter-wasms`, loaded on
+  the first Rust highlight so the page paints plain text first; if the parser
+  cannot load, the file stays plain text with a notice. Native and web read one
+  class-to-role table (`src/adapters/syntax-class-roles.ts`). The two
+  WebAssembly files ship in the Pages site under `wasm/`, pinned by SHA-256 in
+  `web-demo/highlight-wasm.json`, and `npm run build:site` refuses a file that
+  does not match.
+
 - A Pages workflow builds the demo site and deploys it to
   `flyingrobots.github.io/jim-editor` (#617). Only its deploy job gets
   `pages: write` and `id-token: write`; a new spec holds every workflow to the

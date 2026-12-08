@@ -4,8 +4,8 @@ The Pages site is Jim itself. `web-demo/index.html` is a bare full-viewport
 canvas host and `src/web/demo.ts` mounts Jim's browser host in it. The page has
 no top bar, status bar, links, badge or focus frame of its own: everything on
 screen is drawn by Jim, so the native terminal and the page show the same
-features. `npm run build:site` assembles `dist/site` (the bundled entry, the
-page, `welcome.rs`, the vendored Echo module and `.nojekyll`); it needs no `cargo`.
+features. `npm run build:site` assembles `dist/site` (the bundled entry and its lazy
+chunks, the page, `welcome.rs`, the vendored Echo module, the pinned `wasm/` files and `.nojekyll`); it needs no `cargo`.
 
 ## What Jim shows, native and web
 
@@ -49,13 +49,26 @@ Jim's footer says `local` and the badge says `Preview`, and `:about` makes no
 claim about Echo, receipts, causal history or memory.
 
 The module is `web-demo/vendor/echo/`, pinned by `manifest.json` (Echo commit,
-build command, sha256 of the `.wasm` and the JS glue);
+build command, sha256 of the four files and the CI run id);
 `tests/web-demo-echo-vendor.spec.mjs` checks the digests. It is a trusted-host
 demo build, not an app-safe package, with an in-memory WAL: no durability or
 crash recovery. Basis values are objects (`{digest, worldlineTick}`); the adapter
 always takes the next basis from Echo's result and never reuses the one it sent.
 Echo's edit is the fixed anchored-atom compare-and-set, not the Ambyte provider
 path.
+
+## Syntax highlighting
+
+The browser host highlights Rust through the same `SourceHighlighter` port the
+native editor uses. `src/adapters/web/web-rust-highlighter.ts` loads
+`web-tree-sitter` and the Rust grammar only when a `.rs` file is first
+highlighted, so the page draws plain text first and colours it once the parser
+is ready. A failed load leaves plain text and a notice; it never stops the
+editor. The classifier's classes map to roles through the table shared with the
+native Graft adapter (`src/adapters/syntax-class-roles.ts`). The two `.wasm`
+files are copied to `wasm/` in the site and pinned by SHA-256 in
+`web-demo/highlight-wasm.json`; `npm run build:site` fails if an installed
+package no longer matches.
 
 ## Theme
 

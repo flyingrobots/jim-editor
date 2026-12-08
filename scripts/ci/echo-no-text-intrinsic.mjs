@@ -14,6 +14,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { MACRO_CATALOGUE, catalogueResolver, crateNames } from './echo-macro-catalogue.mjs';
+import { workspaceGlobJudge } from './echo-workspace-globs.mjs';
+import { literalEnd, withoutLiterals } from './rust-literals.mjs';
 import { declaresDefaultModule, exactPathAttributeTargets } from './rust-module-context.mjs';
 import { externalReexports, macroDefinitions, mayDeclareModules, moduleMacroResolver } from './echo-macro-resolver.mjs';
 
@@ -165,26 +167,6 @@ const SEMICOLON_ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const(?!
 
 const ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|type|let|fn|impl|mod|struct|enum|trait|use|extern|macro_rules!|unsafe|async)\b|^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:union|default)\s+[A-Za-z_]/;
 // `union` and `default` are keywords only before a name, so `union: u8` is a field.
-
-// The end of a string or char literal starting at `index`, or `index` if none starts there.
-function literalEnd(source, index) {
-  const raw = /^[bc]?r(#*)"/.exec(source.slice(index, index + 260));
-  if (raw !== null && (index === 0 || !/[A-Za-z0-9_]/.test(source[index - 1]))) {
-    const close = source.indexOf(`"${raw[1]}`, index + raw[0].length);
-    return close === -1 ? source.length : close + 1 + raw[1].length;
-  }
-  const quote = source[index];
-  if (quote === '"') {
-    let cursor = index + 1;
-    while (cursor < source.length && source[cursor] !== quote) cursor += source[cursor] === '\\' ? 2 : 1;
-    return cursor + 1;
-  }
-  if (quote === '\'') {
-    const char = /^'(\\.[^']*|[^'\\])'/.exec(source.slice(index, index + 16));
-    if (char !== null) return index + char[0].length;
-  }
-  return index;
-}
 
 /** Forbidden names in one file's production text: [{ line, name, text }]. */
 export function forbiddenNames(source, file = 'x.rs') {
@@ -354,9 +336,11 @@ export function scanEchoRevision(echoRepository, revision) {
   // if no production text in its crate mentions `mod <name>` (an inline module,
   // `mod inner { mod x; }`, can load it where the parent check does not look)
   // and that production text declares no module the regex cannot read: it
-  // must have no `macro_rules!` or `include!`, and every `mod` keyword must be
-  // followed by a plain identifier and `;` or `{` (so not `mod r#x;`,
-  // `mod $n;` or `mod` passed as a token). Production text here is that of the
+  // must have no `include!`, and every `mod` keyword must be followed by a
+  // plain identifier and `;` or `{` (so not `mod r#x;`, `mod $n;` or `mod`
+  // passed as a token), read outside string literals. A `macro_rules!` that
+  // could declare a module makes its crate macro-opaque, which pins the crate
+  // (#633). Production text here is that of the
   // crate's files the scan keeps without this proof (a module a gated `mod`
   // chain proves test-only can only declare test-only children).
   // A crate root is a Cargo target or a default root at its own package's
@@ -379,19 +363,29 @@ export function scanEchoRevision(echoRepository, revision) {
   }
   // `mod.rs` in a path literal is not the keyword; `include_str!` and
   // `include_bytes!` cannot declare a module.
-  const OPAQUE_MOD = /\bmod\b(?!\.rs\b)(?!\s+[A-Za-z_][A-Za-z0-9_]*\s*[;{])|\bmacro_rules\s*!|\binclude\s*!/;
+  // A `macro_rules!` item is not listed: a macro that could declare a module
+  // makes its crate macro-opaque below, which pins every file of the crate, so
+  // the proof never runs; a macro that cannot (`opaque_id!`) declares nothing.
+  const OPAQUE_MOD = /\bmod\b(?!\.rs\b)(?!\s+[A-Za-z_][A-Za-z0-9_]*\s*[;{])|\binclude\s*!/;
   const moduleName = (file) => {
     const parts = file.split('/');
     const leaf = parts.pop();
     return leaf === 'mod.rs' ? parts.pop() : leaf.slice(0, -3);
+  };
+  const tokens = new Map();
+  const tokensOf = (file) => {
+    if (!tokens.has(file)) tokens.set(file, withoutLiterals(text(file)));
+    return tokens.get(file);
   };
   const pathDeclaredWith = (kept) => (file) => {
     if (!pathNamed.has(file)) return false;
     const name = moduleName(file);
     if (name === undefined || !IDENTIFIER.test(name)) return false;
     const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
+    // A string cannot declare a module: `"mod"` in a message or a fixture is
+    // data, so only the tokens outside literals can load this file.
     return !(crateFiles.get(crateOf(file)) ?? []).some((other) => kept(other)
-      && (mention.test(text(other)) || OPAQUE_MOD.test(text(other))));
+      && (mention.test(tokensOf(other)) || OPAQUE_MOD.test(tokensOf(other))));
   };
   // Every `macro_rules!` in the tree, so an in-tree macro is judged by its body (#480).
   const definitions = new Map();
@@ -430,13 +424,18 @@ export function scanEchoRevision(echoRepository, revision) {
     for (const [, alias] of text(file).matchAll(/\bas\s+([A-Za-z_][A-Za-z0-9_]*)\s*[;,}]/g)) external.add(alias);
   }
   const reexports = new Set(rust.filter(byPath).flatMap((file) => [...externalReexports(text(file), (root) => external.has(root))]));
-  const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? ''), workspace,
+  // A glob from a workspace crate is inert only if that crate cannot bring in an attribute macro (#633).
+  const plainWorkspace = workspaceGlobJudge({ crateRoots, manifestOf: (crate) => read(crate === '' ? 'Cargo.toml' : `${crate}/Cargo.toml`) ?? '',
+    packageOf, crateFiles, text, macroOpaque: () => new Set([...macroOpaque, ...opaque]), lock: read('Cargo.lock') ?? '' });
+  // Built each round: the resolver memoizes, and what a glob may bring in depends on the opaque sets, which grow.
+  const makeCould = () => moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? '', plainWorkspace), workspace,
     { reexports, externalRoot: (root) => external.has(root) });
   let named = new Set();
   let opaque = new Set();
   let macroOpaque = new Set();
   let files;
   for (;;) {
+    const could = makeCould();
     const memo = new Map();
     const [currentNamed, currentOpaque, currentMacroOpaque] = [named, opaque, macroOpaque];
     // A macro-opaque crate keeps every production-path file scanned; unlike an
