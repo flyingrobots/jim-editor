@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- jim-editor's CI is now the single proof of the constellation (#681). A required `constellation` job checks out the pinned Echo and Edict and the selected Bijou commit (`scripts/ci/constellation/selection.json`), refuses an Echo revision whose components are unpromoted (echo#1336), requires the committed Echo and Edict pins to equal a fresh relock, requires the installed Bijou package versions to equal that commit's, and publishes a `constellation-proof` artifact naming the four commits and each bounded-read case with its digest and charge. The warpspace `prove` workflow it replaces can be retired.
 - A Vim change (`cw`, `cc`) enters Insert mode only after Echo admits the edit (#592). A refused change leaves the editor in Normal mode with the admitted text; the target mode is held with the pending edit and applied on admission.
 - The Pages site edits through Echo's real `warp-wasm` host (#618): the demo
   passes it to Jim as `echoAuthority`, so the footer shows `Echo` and

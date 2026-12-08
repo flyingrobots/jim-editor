@@ -39,6 +39,10 @@ Jim aims to remain lightweight at the surface even as the machinery beneath it b
 
 Jim grows out of the `jedit` repository, now `flyingrobots/jim-editor`. The product arc is Jim. The packages, contracts, release gates, and internal APIs remain named `jedit` until the Echo-backed proof and compatibility plan make a public rename safe. The rename should be earned the same way the rest of the editor is earned: through real product pressure, not theater.
 
+## One proof of the constellation
+
+jim-editor's CI is the single proof that Jim, Echo, Edict (the Ambyte compiler) and Bijou agree; no separate warpspace workflow is needed. The required `constellation` job in `.github/workflows/ci.yml` refuses an Echo revision with unpromoted components, requires `scripts/deps/echo-edict-relock.mjs` to be a no-op, requires the installed Bijou versions to match the commit in `scripts/ci/constellation/selection.json`, and uploads a `constellation-proof` artifact with the four commits and each bounded-read case digest and charge.
+
 ## Distribution
 
 Maybe one day Jim will arrive through ordinary package channels, all civilized and respectable.

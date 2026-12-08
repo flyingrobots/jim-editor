@@ -30,7 +30,13 @@ const AGGREGATE_STEP = "Verify required jobs";
 // skip only when the plan's `heavy` output is exactly false.
 const NO_TEXT_JOB = "echo-no-text-intrinsic";
 const NO_TEXT_COMMAND = 'node scripts/ci/echo-no-text-intrinsic.mjs "$GITHUB_WORKSPACE/echo"';
-const HEAVY_JOBS = [CHAIN_JOB, NO_TEXT_JOB, HOST_TESTS_JOB];
+// The constellation job (#681): Echo promotion, relock no-op, Bijou versions, proof receipt.
+const CONSTELLATION_JOB = "constellation";
+const CONSTELLATION_COMMANDS = [
+  "bash jedit/scripts/ci/constellation/require-promoted-echo.sh echo '${{ steps.selection.outputs.echo }}'",
+  "node scripts/ci/constellation/constellation.mjs bijou ../bijou package-lock.json",
+];
+const HEAVY_JOBS = [CHAIN_JOB, NO_TEXT_JOB, HOST_TESTS_JOB, CONSTELLATION_JOB];
 const HEAVY_IF = "needs.plan.outputs.heavy == 'true'";
 const HEAVY_OUTPUT_LINE = "      heavy: ${{ steps.plan.outputs.heavy }}\n";
 const ALWAYS_REQUIRED = ["plan", "build", WIRING_JOB];
@@ -50,6 +56,7 @@ function assertWired(workflow) {
   assertRequiredStep(workflow, WIRING_JOB, WIRING_COMMAND);
   assertRequiredStep(workflow, HOST_TESTS_JOB, HOST_TESTS_COMMAND, heavy);
   assertRequiredStep(workflow, NO_TEXT_JOB, NO_TEXT_COMMAND, heavy);
+  for (const command of CONSTELLATION_COMMANDS) assertRequiredStep(workflow, CONSTELLATION_JOB, command, heavy);
   const planStep = parseJob(workflow, "plan").steps.find((step) => step.id === "plan");
   assert.ok(planStep, "the plan job must have its plan step");
   assert.equal(planStep["env.FULL_CI"], FULL_CI_EXPRESSION, "every push, and only a pull request, may skip the heavy jobs");
@@ -59,7 +66,7 @@ function assertWired(workflow) {
   for (const job of [...HEAVY_JOBS, ...ALWAYS_REQUIRED]) {
     assert.ok(needs.includes(job), `the ${AGGREGATE_JOB} aggregate must need ${job}`);
   }
-  assertAggregatePropagates(workflow, AGGREGATE_JOB, AGGREGATE_STEP, [CHAIN_JOB, WIRING_JOB, HOST_TESTS_JOB, NO_TEXT_JOB, "plan", "build"], HEAVY_JOBS);
+  assertAggregatePropagates(workflow, AGGREGATE_JOB, AGGREGATE_STEP, [CHAIN_JOB, WIRING_JOB, HOST_TESTS_JOB, NO_TEXT_JOB, CONSTELLATION_JOB, "plan", "build"], HEAVY_JOBS);
 }
 
 test("the required aggregate depends on the bounded-read chain step and on this check", async () => {
@@ -98,7 +105,7 @@ test("the wiring check refuses each way of bypassing the chain step", async () =
     ["trailing whitespace", workflow.replace('          exit "$failed"\n', '          echo \\ \n          exit 0\n          exit "$failed"\n'), /^the Verify required jobs step must fail when edict-replace-range fails/],
     ["aggregate job default shell", workflow.replace("    if: always()\n", `    if: always()\n    defaults:\n      run:\n        shell: ${ignoringShell}\n`), /^job check must use the default shell/],
     ["host tests not required", workflow.replace(needs[0], needs[0].replace(`, ${HOST_TESTS_JOB}`, "")), /^the check aggregate must need echo-host-tests/],
-    ["host tests result ignored", workflow.replace(' "$ECHO_HOST_TESTS_RESULT"; do', "; do"), /^the Verify required jobs step must fail when echo-host-tests fails/],
+    ["host tests result ignored", workflow.replace(' "$ECHO_HOST_TESTS_RESULT" "$CONSTELLATION_RESULT"; do', ' "$CONSTELLATION_RESULT"; do'), /^the Verify required jobs step must fail when echo-host-tests fails/],
     ["no-text result ignored", workflow.replace(' "$ECHO_NO_TEXT_INTRINSIC_RESULT" "$ECHO_HOST', ' "$ECHO_HOST'), /^the Verify required jobs step must fail when echo-no-text-intrinsic fails/],
     ["plan result ignored", workflow.replace('for result in "$PLAN_RESULT" ', "for result in "), /^the Verify required jobs step must fail when plan fails/],
     ["skip accepted whatever the plan says", workflow.replace('! ( "$PLAN_HEAVY" == "false" && "$result" == "skipped" )', '"$result" != "skipped"'), /^the Verify required jobs step must fail when edict-replace-range is skipped while heavy is "true"/],
@@ -118,6 +125,10 @@ test("the wiring check refuses each way of bypassing the chain step", async () =
     ["plan stops publishing heavy", workflow.replace(HEAVY_OUTPUT_LINE, ""), /^the plan job must publish the heavy output/],
     ["no-text job not required", workflow.replace(needs[0], needs[0].replace(`, ${NO_TEXT_JOB}`, "")), /^the check aggregate must need echo-no-text-intrinsic/],
     ["host tests removed", workflow.replace(`        run: ${HOST_TESTS_COMMAND}\n`, "        run: cargo --version\n"), /^job echo-host-tests must run .* in exactly one step\n/],
+    ["constellation not required", workflow.replace(needs[0], needs[0].replace(`, ${CONSTELLATION_JOB}`, "")), /^the check aggregate must need constellation/],
+    ["constellation result ignored", workflow.replace(' "$CONSTELLATION_RESULT"; do', "; do"), /^the Verify required jobs step must fail when constellation fails/],
+    ["promotion check removed", workflow.replace(`        run: ${CONSTELLATION_COMMANDS[0]}\n`, "        run: node --version\n"), /^job constellation must run .* in exactly one step\n/],
+    ["bijou check removed", workflow.replace(`        run: ${CONSTELLATION_COMMANDS[1]}\n`, "        run: node --version\n"), /^job constellation must run .* in exactly one step\n/],
     ["wiring check removed", workflow.replace(`        run: ${WIRING_COMMAND}\n`, "        run: node --version\n"), /^job quality must run .* in exactly one step\n/],
   ]) {
     assert.notEqual(mutated, workflow, label);

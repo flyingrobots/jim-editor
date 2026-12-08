@@ -411,9 +411,150 @@ jobs:
       - name: Run the jedit-echo-host tests
         run: cargo +${{ steps.toolchain.outputs.rust }} test --locked --no-fail-fast --manifest-path native/jedit-echo-host/Cargo.toml
 
+  constellation:
+    name: constellation / Echo, Edict and Bijou agree with jim-editor
+    needs: [ plan ]
+    if: needs.plan.outputs.heavy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GIT_NO_REPLACE_OBJECTS: '1'
+
+    steps:
+      - name: Checkout Jedit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: jedit
+
+      - name: Read the selected coordinates
+        id: selection
+        working-directory: jedit
+        run: |
+          lock=edict/replace-range/edict.toolchain-lock.json
+          {
+            echo "jedit=$(git rev-parse HEAD)"
+            echo "edict=$(jq -er .edict.commit "$lock")"
+            echo "echo=$(jq -er .echo.commit "$lock")"
+            echo "bijou=$(jq -er .bijou.commit scripts/ci/constellation/selection.json)"
+            echo "node=$(jq -er .validation.nodeVersion "$lock")"
+            echo "rust=$(jq -er .rust.toolchain "$lock")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout selected Edict
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          repository: ambyte-lang/ambyte
+          ref: ${{ steps.selection.outputs.edict }}
+          path: edict
+
+      - name: Checkout selected Echo
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          repository: flyingrobots/echo
+          ref: ${{ steps.selection.outputs.echo }}
+          path: echo
+
+      - name: Checkout selected Bijou
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          repository: flyingrobots/bijou
+          ref: ${{ steps.selection.outputs.bijou }}
+          path: bijou
+
+      # echo#1336: refuse a selected Echo whose provider components are not
+      # promoted. Echo main's status script judges the selected commit, so a
+      # selection that predates the script is refused rather than skipped.
+      - name: Fetch Echo main's promotion status script
+        run: |
+          git -C echo fetch --depth 1 origin main
+          git -C echo show FETCH_HEAD:scripts/component-promotion-status.sh > "$RUNNER_TEMP/component-promotion-status.sh"
+
+      - name: Require the selected Echo to have promoted components
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ECHO_STATUS_SCRIPT: ${{ runner.temp }}/component-promotion-status.sh
+        run: bash jedit/scripts/ci/constellation/require-promoted-echo.sh echo '${{ steps.selection.outputs.echo }}'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ steps.selection.outputs.node }}
+          cache: 'npm'
+          cache-dependency-path: jedit/package-lock.json
+
+      - name: Setup pinned Rust
+        run: rustup toolchain install '${{ steps.selection.outputs.rust }}' --profile minimal
+
+      - name: Install Jedit dependencies
+        working-directory: jedit
+        run: npm ci
+
+      - name: Test the constellation scripts
+        working-directory: jedit
+        run: node --test tests/constellation-proof.spec.mjs tests/require-promoted-echo.spec.mjs
+
+      - name: Regenerate Jedit for the selected Echo and Edict
+        working-directory: jedit
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/relock-target
+        run: node scripts/deps/echo-edict-relock.mjs --echo-repo ../echo --edict-repo ../edict
+
+      - name: Require the committed pins to equal the selection
+        working-directory: jedit
+        run: |
+          if ! git diff --quiet; then
+            echo "Jedit is not pinned to the selected Echo and Edict:" >&2
+            git diff --stat >&2
+            exit 1
+          fi
+
+      - name: Require the installed Bijou to equal the selection
+        working-directory: jedit
+        run: node scripts/ci/constellation/constellation.mjs bijou ../bijou package-lock.json
+
+      - name: Run the bounded read through Echo's tick and record each case
+        working-directory: jedit
+        env:
+          EDICT_REPO: ${{ github.workspace }}/edict
+          ECHO_REPO: ${{ github.workspace }}/echo
+          CARGO_TARGET_DIR: ${{ github.workspace }}/relock-target
+        run: |
+          set -o pipefail
+          node edict/bounded-read/tests/package-chain.mjs | tee ../bounded-read.log
+
+      - name: Write the constellation proof
+        working-directory: jedit
+        env:
+          JIM_EDITOR_COMMIT: ${{ steps.selection.outputs.jedit }}
+          ECHO_COMMIT: ${{ steps.selection.outputs.echo }}
+          EDICT_COMMIT: ${{ steps.selection.outputs.edict }}
+          BIJOU_COMMIT: ${{ steps.selection.outputs.bijou }}
+          NODE_VERSION: ${{ steps.selection.outputs.node }}
+          RUST_TOOLCHAIN: ${{ steps.selection.outputs.rust }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node scripts/ci/constellation/constellation.mjs receipt ../bounded-read.log ../proof.json
+          {
+            echo '### Constellation proven'
+            echo '```json'
+            cat ../proof.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the constellation proof
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: constellation-proof
+          path: proof.json
+
   check:
     name: check
-    needs: [ plan, build, test-shards, quality, release-gate, edict-replace-range, echo-no-text-intrinsic, echo-host-tests ]
+    needs: [ plan, build, test-shards, quality, release-gate, edict-replace-range, echo-no-text-intrinsic, echo-host-tests, constellation ]
     if: always()
     runs-on: ubuntu-latest
 
@@ -429,6 +570,7 @@ jobs:
           EDICT_REPLACE_RANGE_RESULT: ${{ needs.edict-replace-range.result }}
           ECHO_NO_TEXT_INTRINSIC_RESULT: ${{ needs.echo-no-text-intrinsic.result }}
           ECHO_HOST_TESTS_RESULT: ${{ needs.echo-host-tests.result }}
+          CONSTELLATION_RESULT: ${{ needs.constellation.result }}
         run: |
           failed=0
           for result in "$PLAN_RESULT" "$BUILD_RESULT" "$QUALITY_RESULT"; do
@@ -438,7 +580,7 @@ jobs:
           done
           # The Rust, Edict and Echo jobs may be skipped only when the plan itself said so (E5):
           # heavy is exactly false. Any other value, or no value, requires success.
-          for result in "$EDICT_REPLACE_RANGE_RESULT" "$ECHO_NO_TEXT_INTRINSIC_RESULT" "$ECHO_HOST_TESTS_RESULT"; do
+          for result in "$EDICT_REPLACE_RANGE_RESULT" "$ECHO_NO_TEXT_INTRINSIC_RESULT" "$ECHO_HOST_TESTS_RESULT" "$CONSTELLATION_RESULT"; do
             if [[ "$result" != "success" && ! ( "$PLAN_HEAVY" == "false" && "$result" == "skipped" ) ]]; then
               failed=1
             fi
@@ -462,5 +604,6 @@ jobs:
             echo "| edict / replace-range package chain | $EDICT_REPLACE_RANGE_RESULT |"
             echo "| echo / no text intrinsic | $ECHO_NO_TEXT_INTRINSIC_RESULT |"
             echo "| echo / jedit-echo-host tests | $ECHO_HOST_TESTS_RESULT |"
+            echo "| constellation | $CONSTELLATION_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$failed"
