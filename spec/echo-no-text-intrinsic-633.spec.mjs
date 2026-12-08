@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { GENERIC, fixture } from './echo-scan-fixture.mjs';
+import { scanEchoRevision } from '../scripts/ci/echo-no-text-intrinsic.mjs';
+
+const ROPE = 'pub fn rope() {}\n';
+const hitsOf = (files) => {
+  const { echo, revision } = fixture(files);
+  return scanEchoRevision(echo, revision).hits.map((hit) => hit.file);
+};
+
+// #633, first cause. A `#[cfg(test)] #[path = ".."] mod` file is proven
+// test-only only if nothing else in its crate can load it. A string cannot
+// load a module, and a `macro_rules!` that cannot declare one does not either
+// (one that can makes the crate macro-opaque, which pins every file of it, so
+// the proof never runs). Real tokens still block the proof.
+const GATED = '#[cfg(test)]\n#[path = "t_tests.rs"]\nmod t;\n';
+const SAFE_MACRO = 'macro_rules! ok { ($e:expr) => { let _ = $e; } }\n';
+const DATA = 'pub const NOTE: &str = "mod x; mod $n; macro_rules! m";\n';
+const INCLUDE_DATA = 'pub const F: &str = "include!(concat!(env!(\\"OUT_DIR\\"), \\"/x.rs\\"))";\n';
+
+test('strings and a non-declaring macro_rules! no longer block a cfg(test) path module', () => {
+  const lib = (extra) => ({ 'crates/x/Cargo.toml': '', 'crates/x/src/lib.rs': `${GENERIC}${extra}${GATED}`, 'crates/x/src/t_tests.rs': ROPE });
+  // a test file whose fixture strings hold an unresolved include!, which would make the crate opaque
+  assert.deepEqual(hitsOf({ ...lib(''), 'crates/x/src/t_tests.rs': `${ROPE}${INCLUDE_DATA}`, 'crates/x/examples/e.rs': ROPE }), []);
+  assert.deepEqual(hitsOf(lib(SAFE_MACRO)), []);
+  assert.deepEqual(hitsOf(lib(DATA)), []);
+  assert.deepEqual(hitsOf(lib(`${SAFE_MACRO}${DATA}`)), []);
+});
+
+test('controls: a real production declaration, include or declaring macro keeps the module scanned', () => {
+  const scanned = ['crates/x/src/t_tests.rs'];
+  const lib = (extra, gated = GATED) => ({ 'crates/x/Cargo.toml': '', 'crates/x/src/lib.rs': `${GENERIC}${extra}${gated}`, 'crates/x/src/t_tests.rs': ROPE });
+  // the same code without cfg(test)
+  assert.deepEqual(hitsOf(lib('', '#[path = "t_tests.rs"]\nmod t;\n')), scanned);
+  // a real `mod` token the scan cannot read, an unresolved include, an inline module loading the file
+  assert.deepEqual(hitsOf(lib('mod r#other;\n')), scanned);
+  assert.deepEqual(hitsOf(lib('include!(concat!(env!("OUT_DIR"), "/x.rs"));\n')).includes('crates/x/src/t_tests.rs'), true);
+  assert.deepEqual(hitsOf(lib('mod inner { mod t_tests; }\n')), scanned);
+  // a macro whose body declares a module
+  assert.deepEqual(hitsOf(lib('macro_rules! d { ($n:ident) => { mod $n; } }\nd!(t);\n')), scanned);
+  // a literal that is really code: a raw string closes before the token
+  assert.deepEqual(hitsOf(lib('pub const A: &str = r"x";\nmod r#y;\n')), scanned);
+});
+
+// #633, second cause. Echo's xtask crate was macro-opaque because
+// `use serde::{Deserialize, Serialize};` was read as binding the name `serde`
+// beside `#[serde(..)]` helper attributes. That kept every module proof off,
+// pulled a test file with `include!` in a fixture string into production, and
+// made the crate opaque, so its `examples/` target was scanned.
+const LOCK = 'version = 4\n\n[[package]]\nname = "serde"\nversion = "1.0.228"\ndependencies = [\n "serde_derive",\n]\n\n'
+  + '[[package]]\nname = "serde_derive"\nversion = "1.0.228"\n\n[[package]]\nname = "x"\nversion = "0.1.0"\ndependencies = [\n "serde",\n]\n';
+const DERIVED = '#[derive(serde::Serialize)]\n#[serde(transparent)]\npub struct S(u8);\n';
+const crate = (head) => ({
+  'Cargo.lock': LOCK, 'crates/x/Cargo.toml': '[package]\nname = "x"\n',
+  'crates/x/src/lib.rs': `${GENERIC}${head}\n${DERIVED}${GATED}`,
+  'crates/x/src/t_tests.rs': 'pub const F: &str = "include!(concat!(env!(\\"OUT_DIR\\"), \\"/x.rs\\"))";\n',
+  'crates/x/examples/e.rs': ROPE,
+});
+
+test('a use path that only traverses serde does not bind it', () => {
+  assert.deepEqual(hitsOf(crate('use serde::{Deserialize, Serialize};')), []);
+  assert.deepEqual(hitsOf(crate('use serde::Serialize;')), []);
+  assert.deepEqual(hitsOf(crate('use ::serde::{de::Error, Serialize as S};')), []);
+  assert.deepEqual(hitsOf(crate('use x::{serde as y};')), []);
+  assert.deepEqual(hitsOf(crate('use std::{fmt, collections::*};')), []);
+});
+
+// Soundness: each form binds `serde` (or may), so the helper is not inert,
+// the crate stays macro-opaque and the example target stays scanned.
+test('every form that binds serde, or may, keeps the crate scanned', () => {
+  const forms = [
+    'use serde;', 'use x as serde;', 'use x::y as serde;', 'use serde::{self, Deserialize};', 'use x::serde;',
+    'use a::{b, serde};', 'use a::{b::serde};', 'use a::{self as serde};', 'use serde as serde;',
+    'use {serde};', 'use ::serde;', 'pub use x::serde;', 'pub(crate) use x::{serde as serde};',
+    'extern crate x as serde;', 'mod serde {}',
+    // an unresolved glob may bring any name in; so does anything unparseable
+    'use evil::*;', 'use {std::fmt, evil::*};', 'use a::{b::*};', 'use a::*;', 'use $crate::m;', 'use a::;',
+  ];
+  for (const form of forms) assert.ok(hitsOf(crate(form)).includes('crates/x/examples/e.rs'), form);
+});
+
+test('control: the same crate with a production text name is still reported', () => {
+  const files = crate('use serde::{Deserialize, Serialize};');
+  files['crates/x/src/lib.rs'] += 'pub fn r() { let _ = "ReplaceRange"; }\n';
+  assert.deepEqual(hitsOf(files), ['crates/x/src/lib.rs']);
+});
+
+// A glob can only bring in a helper-named attribute macro from a proc-macro
+// crate, or from a module that re-exports another crate's item of that name.
+test('globs from local modules and plain workspace crates are inert; proc-macro crates and tainted re-exports are not', () => {
+  const plain = { ...crate('use h::*;'), 'crates/h/Cargo.toml': '[package]\nname = "h"\n', 'crates/h/src/lib.rs': 'pub fn h() {}\n' };
+  assert.deepEqual(hitsOf(plain), []);
+  assert.deepEqual(hitsOf(crate('use super::*;\nuse self::{a::*};')), []);
+  const proc = { ...plain, 'crates/h/Cargo.toml': '[package]\nname = "h"\n\n[lib]\nproc-macro = true\n' };
+  assert.ok(hitsOf(proc).includes('crates/x/examples/e.rs'));
+  const tainted = { ...crate('mod m;\nuse self::m::*;'), 'Cargo.lock': `${LOCK}\n[[package]]\nname = "evil"\nversion = "1.0.0"\n`, 'crates/x/src/m.rs': 'pub use evil::serde;\n' };
+  assert.ok(hitsOf(tainted).includes('crates/x/examples/e.rs'));
+});

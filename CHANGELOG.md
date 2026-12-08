@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The `echo / no text intrinsic` scan no longer counts Echo's test-only module
+  chains and example targets as production (#633). A `#[cfg(test)] #[path]`
+  module is proven test-only even when its crate holds a `macro_rules!` that
+  cannot declare a module or a string that mentions `mod` or `include!`, and a
+  `use` path that only traverses a crate (`use serde::{Deserialize, Serialize};`)
+  no longer counts as binding the crate's name beside its helper attributes
+  (`#[serde(..)]`). Names that are bound (`use serde;`, `use x as serde;`,
+  `use serde::{self, ..};`, `use x::serde;`), an unresolved glob, a glob from a
+  proc-macro crate and anything unparseable still keep the file scanned.
+  Regression fixtures and controls are in
+  `spec/echo-no-text-intrinsic-633.spec.mjs`.
+
 - The browser file system reports a real SHA-256 fingerprint (the shared
   `editorFileFingerprintFromText`) with the content byte count instead of an
   eight-character FNV hash labelled SHA-256 (#503); a path that names a

@@ -166,6 +166,19 @@ const SEMICOLON_ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const(?!
 const ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|type|let|fn|impl|mod|struct|enum|trait|use|extern|macro_rules!|unsafe|async)\b|^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:union|default)\s+[A-Za-z_]/;
 // `union` and `default` are keywords only before a name, so `union: u8` is a field.
 
+/** `text` with every string and char literal blanked (line breaks kept): what its tokens are, not what its data says. */
+export function withoutLiterals(text) {
+  const out = text.split('');
+  for (let index = 0; index < text.length;) {
+    const end = literalEnd(text, index);
+    if (end > index) {
+      for (let cursor = index; cursor < end; cursor += 1) if (out[cursor] !== '\n') out[cursor] = ' ';
+      index = end;
+    } else index += 1;
+  }
+  return out.join('');
+}
+
 // The end of a string or char literal starting at `index`, or `index` if none starts there.
 function literalEnd(source, index) {
   const raw = /^[bc]?r(#*)"/.exec(source.slice(index, index + 260));
@@ -354,9 +367,11 @@ export function scanEchoRevision(echoRepository, revision) {
   // if no production text in its crate mentions `mod <name>` (an inline module,
   // `mod inner { mod x; }`, can load it where the parent check does not look)
   // and that production text declares no module the regex cannot read: it
-  // must have no `macro_rules!` or `include!`, and every `mod` keyword must be
-  // followed by a plain identifier and `;` or `{` (so not `mod r#x;`,
-  // `mod $n;` or `mod` passed as a token). Production text here is that of the
+  // must have no `include!`, and every `mod` keyword must be followed by a
+  // plain identifier and `;` or `{` (so not `mod r#x;`, `mod $n;` or `mod`
+  // passed as a token), read outside string literals. A `macro_rules!` that
+  // could declare a module makes its crate macro-opaque, which pins the crate
+  // (#633). Production text here is that of the
   // crate's files the scan keeps without this proof (a module a gated `mod`
   // chain proves test-only can only declare test-only children).
   // A crate root is a Cargo target or a default root at its own package's
@@ -379,19 +394,29 @@ export function scanEchoRevision(echoRepository, revision) {
   }
   // `mod.rs` in a path literal is not the keyword; `include_str!` and
   // `include_bytes!` cannot declare a module.
-  const OPAQUE_MOD = /\bmod\b(?!\.rs\b)(?!\s+[A-Za-z_][A-Za-z0-9_]*\s*[;{])|\bmacro_rules\s*!|\binclude\s*!/;
+  // A `macro_rules!` item is not listed: a macro that could declare a module
+  // makes its crate macro-opaque below, which pins every file of the crate, so
+  // the proof never runs; a macro that cannot (`opaque_id!`) declares nothing.
+  const OPAQUE_MOD = /\bmod\b(?!\.rs\b)(?!\s+[A-Za-z_][A-Za-z0-9_]*\s*[;{])|\binclude\s*!/;
   const moduleName = (file) => {
     const parts = file.split('/');
     const leaf = parts.pop();
     return leaf === 'mod.rs' ? parts.pop() : leaf.slice(0, -3);
+  };
+  const tokens = new Map();
+  const tokensOf = (file) => {
+    if (!tokens.has(file)) tokens.set(file, withoutLiterals(text(file)));
+    return tokens.get(file);
   };
   const pathDeclaredWith = (kept) => (file) => {
     if (!pathNamed.has(file)) return false;
     const name = moduleName(file);
     if (name === undefined || !IDENTIFIER.test(name)) return false;
     const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
+    // A string cannot declare a module: `"mod"` in a message or a fixture is
+    // data, so only the tokens outside literals can load this file.
     return !(crateFiles.get(crateOf(file)) ?? []).some((other) => kept(other)
-      && (mention.test(text(other)) || OPAQUE_MOD.test(text(other))));
+      && (mention.test(tokensOf(other)) || OPAQUE_MOD.test(tokensOf(other))));
   };
   // Every `macro_rules!` in the tree, so an in-tree macro is judged by its body (#480).
   const definitions = new Map();
@@ -430,7 +455,10 @@ export function scanEchoRevision(echoRepository, revision) {
     for (const [, alias] of text(file).matchAll(/\bas\s+([A-Za-z_][A-Za-z0-9_]*)\s*[;,}]/g)) external.add(alias);
   }
   const reexports = new Set(rust.filter(byPath).flatMap((file) => [...externalReexports(text(file), (root) => external.has(root))]));
-  const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? ''), workspace,
+  // Only a proc-macro crate exports an attribute macro, so a glob from any other workspace crate cannot shadow a helper.
+  const plainWorkspace = new Set([...crateRoots].filter((crate) => !/^\s*proc-macro\s*=\s*true\b/m.test(read(crate === '' ? 'Cargo.toml' : `${crate}/Cargo.toml`) ?? ''))
+    .map(packageOf).filter(Boolean).map((name) => name.replace(/-/g, '_')));
+  const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? '', (root) => plainWorkspace.has(root)), workspace,
     { reexports, externalRoot: (root) => external.has(root) });
   let named = new Set();
   let opaque = new Set();
