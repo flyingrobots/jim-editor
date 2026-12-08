@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createWebFileSystem } from '../dist/adapters/web/web-filesystem.js';
 import { createWebEchoHost } from '../dist/adapters/web/web-echo-host.js';
 
@@ -103,7 +104,7 @@ describe('web adapters', () => {
     }
 
     it('keeps app, ui, domain and ports from importing the web adapter or the browser mount', () => {
-      const root = process.env.JIM_SRC_ROOT ?? new URL('../src', import.meta.url).pathname;
+      const root = process.env.JIM_SRC_ROOT ?? fileURLToPath(new URL('../src', import.meta.url));
       const offenders = [];
       for (const layer of ['app', 'ui', 'domain', 'ports']) {
         for (const file of sources(join(root, layer))) {
