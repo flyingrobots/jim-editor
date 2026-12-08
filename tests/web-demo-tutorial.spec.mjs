@@ -29,20 +29,20 @@ describe('demo tutorial', () => {
     t.onAdvance((s) => ids.push(s.id));
     press(t, 'j', 'j', 'j');
     press(t, 'w', 'w');
-    press(t, 'G');
+    press(t, '}');
+    press(t, 'g', 'g');
     press(t, 'd', 'w');
     t.observeText('a\nb\n');
     press(t, 'i', 'h', 'i');
     t.observeText('hia\nb\n');
     press(t, 'Escape');
-    t.observeSave();
     assert.equal(t.state().done, true);
     assert.equal(ids.length, TUTORIAL_STEPS.length);
   });
 
   it('dw needs a real deletion, not just the keys', () => {
     const t = createTutorial(TUTORIAL_STEPS, SOURCE);
-    press(t, 'j', 'j', 'j', 'w', 'w', 'G');
+    press(t, 'j', 'j', 'j', 'w', 'w', '}', 'g', 'g');
     const before = t.state().index;
     press(t, 'd', 'w');
     assert.equal(t.state().index, before);

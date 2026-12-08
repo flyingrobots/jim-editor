@@ -54,7 +54,6 @@ async function start(): Promise<void> {
     initialFile: DEMO_FILE,
     workingDirectory: '/workspace',
     onChange: (_path, text) => tutorial.observeText(text),
-    onSave: () => tutorial.observeSave(),
   });
   editor.addEventListener(
     'keydown',
