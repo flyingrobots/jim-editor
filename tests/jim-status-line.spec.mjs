@@ -75,8 +75,9 @@ describe('status-line segments in Jim\'s footer (#637)', () => {
       }));
       const rows = screenText(renderFooterLayout({ presentation, width, background: presentation.mutedToken }));
       assert.equal(rows[0], bareLocal, `focused row unchanged at ${width}`);
-      const path = bareGlobal.trimEnd().includes(presentation.workspace);
-      if (path) assert.ok(rows[1].includes(presentation.workspace), `path whole at ${width}: ${rows[1]}`);
+      if (bareGlobal.trimEnd().includes(presentation.workspace)) assert.ok(rows[1].includes(presentation.workspace), `path whole at ${width}: ${rows[1]}`);
+      const shown = presentation.statusSegments.filter((segment) => rows[1].includes(segment));
+      assert.deepEqual(shown, presentation.statusSegments.slice(0, shown.length), `only trailing segments drop at ${width}: ${rows[1]}`);
     }
     const wide = screenText(renderFooterLayout({ presentation, width: 120, background: presentation.mutedToken }))[1];
     assert.ok(wide.startsWith('jim.'), 'all segments fit at 120 columns');

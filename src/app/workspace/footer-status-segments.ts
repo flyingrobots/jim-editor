@@ -40,8 +40,8 @@ function authorityState(model: WorkspaceModel): string {
   const t = model.i18n;
   if (model.echoBacked !== true) return t.t(KEYS.AuthorityLocal);
   const authority = model.textAuthority;
-  const tick = authority.kind === WorkspaceTextAuthorityKinds.Opened
-    ? authority.cache?.materialization.observedWorldlineTick
+  const clock = authority.kind === WorkspaceTextAuthorityKinds.Opened
+    ? authority.cache?.materialization.authorityClockLabel
     : undefined;
-  return tick === undefined ? t.t(KEYS.AuthorityEcho) : t.t(KEYS.AuthorityEchoTick, { tick });
+  return clock === undefined ? t.t(KEYS.AuthorityEcho) : t.t(KEYS.AuthorityEchoTick, { tick: clock });
 }

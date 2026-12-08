@@ -69,6 +69,21 @@ describe('the receipt log around an Echo host (#637)', () => {
     assert.ok(ECHO_RECEIPT_LOG_CAPACITY >= 64);
   });
 
+  it('carries the clock label on a reading through the provenance codec', async () => {
+    const { JeditTextWindowMaterializationProvenanceSchema } = await import('../dist/adapters/jedit-text-window-materialization-codec.js');
+    const provenance = {
+      key: {
+        schemaVersion: 1, materializerVersion: 'v', basis: { worldlineId: 'w', headId: 'h', requestFrontierRef: 'w:7' },
+        coverage: { startByte: { kind: 'utf8-byte-offset', value: 0 }, endByte: { kind: 'utf8-byte-offset', value: 1 } },
+        observerPlanId: 'o', policyDigest: 'p', coordinateDigest: 'c', cacheKeyDigest: 'k',
+      },
+      completeness: 'complete',
+      materializedProjectionBytes: 1,
+    };
+    assert.equal(JeditTextWindowMaterializationProvenanceSchema.parse({ ...provenance, authorityClockLabel: '7' }).authorityClockLabel, '7');
+    assert.equal(JeditTextWindowMaterializationProvenanceSchema.parse(provenance).authorityClockLabel, undefined);
+  });
+
   it('forwards close only when the host has one', async () => {
     assert.equal(withEchoReceiptLog(createWebEchoHost()).host.close, undefined);
     let closed = 0;

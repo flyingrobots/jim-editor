@@ -34,7 +34,8 @@ export interface WebWorkspaceDependenciesOptions {
   readonly onBufferChanged?: (projectionPath: string | null, text: string) => void;
   /**
    * An Echo host behind a receipt log. Without one the page edits a local
-   * preview buffer and Jim reports `local`; with one, Jim is Echo-backed.
+   * preview buffer and Jim reports `local`; with one, Jim is Echo-backed. The
+   * supplied host reports its own changes, so `onBufferChanged` is not wired to it.
    */
   readonly echoAuthority?: EchoReceiptLoggedHost;
   readonly linkOpener?: PlatformLinkOpenerPort;
