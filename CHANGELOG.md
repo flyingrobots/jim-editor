@@ -10,9 +10,19 @@
   no longer counts as binding the crate's name beside its helper attributes
   (`#[serde(..)]`). Names that are bound (`use serde;`, `use x as serde;`,
   `use serde::{self, ..};`, `use x::serde;`), an unresolved glob, a glob from a
-  proc-macro crate and anything unparseable still keep the file scanned.
+  proc-macro crate (or a crate that depends on or re-exports one), a glob whose root a manifest renames or the file rebinds, and anything unparseable still keep the file scanned.
   Regression fixtures and controls are in
   `spec/echo-no-text-intrinsic-633.spec.mjs`.
+
+
+- The browser highlights Rust (#636). A web `SourceHighlighter` parses with
+  `web-tree-sitter` and the Rust grammar from `tree-sitter-wasms`, loaded on
+  the first Rust highlight so the page paints plain text first; if the parser
+  cannot load, the file stays plain text with a notice. Native and web read one
+  class-to-role table (`src/adapters/syntax-class-roles.ts`). The two
+  WebAssembly files ship in the Pages site under `wasm/`, pinned by SHA-256 in
+  `web-demo/highlight-wasm.json`, and `npm run build:site` refuses a file that
+  does not match.
 
 - A Pages workflow builds the demo site and deploys it to
   `flyingrobots.github.io/jim-editor` (#617). Only its deploy job gets
