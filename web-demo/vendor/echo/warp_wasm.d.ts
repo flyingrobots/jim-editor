@@ -182,53 +182,53 @@ export function witness_committing_tick(before: string, after: string): any;
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
-  readonly memory: WebAssembly.Memory;
-  readonly compare_settlement: (a: number, b: number) => number;
-  readonly dispatch_control_intent_trusted: (a: number, b: number) => number;
-  readonly dispatch_intent: (a: number, b: number) => number;
-  readonly dispatch_optic_intent: (a: number, b: number) => number;
-  readonly edit_close: (a: number) => void;
-  readonly edit_history: (a: number, b: number) => void;
-  readonly edit_open: (a: number, b: number, c: number) => void;
-  readonly edit_propose: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
-  readonly edit_read: (a: number, b: number, c: number, d: number) => void;
-  readonly get_codec_id: () => number;
-  readonly get_registry_info: () => number;
-  readonly get_registry_version: () => number;
-  readonly get_schema_sha256_hex: () => number;
-  readonly init: () => number;
-  readonly observe: (a: number, b: number) => number;
-  readonly observe_neighborhood_core: (a: number, b: number) => number;
-  readonly observe_neighborhood_site: (a: number, b: number) => number;
-  readonly observe_optic: (a: number, b: number) => number;
-  readonly plan_settlement: (a: number, b: number) => number;
-  readonly scheduler_status: () => number;
-  readonly settle_strand: (a: number, b: number) => number;
-  readonly witness_committing_tick: (a: number, b: number, c: number, d: number, e: number) => void;
-  readonly __wbindgen_export: (a: number, b: number) => number;
-  readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
-  readonly __wbindgen_export3: (a: number) => void;
-  readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
+    readonly memory: WebAssembly.Memory;
+    readonly compare_settlement: (a: number, b: number) => number;
+    readonly dispatch_control_intent_trusted: (a: number, b: number) => number;
+    readonly dispatch_intent: (a: number, b: number) => number;
+    readonly dispatch_optic_intent: (a: number, b: number) => number;
+    readonly edit_close: (a: number) => void;
+    readonly edit_history: (a: number, b: number) => void;
+    readonly edit_open: (a: number, b: number, c: number) => void;
+    readonly edit_propose: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly edit_read: (a: number, b: number, c: number, d: number) => void;
+    readonly get_codec_id: () => number;
+    readonly get_registry_info: () => number;
+    readonly get_registry_version: () => number;
+    readonly get_schema_sha256_hex: () => number;
+    readonly init: () => number;
+    readonly observe: (a: number, b: number) => number;
+    readonly observe_neighborhood_core: (a: number, b: number) => number;
+    readonly observe_neighborhood_site: (a: number, b: number) => number;
+    readonly observe_optic: (a: number, b: number) => number;
+    readonly plan_settlement: (a: number, b: number) => number;
+    readonly scheduler_status: () => number;
+    readonly settle_strand: (a: number, b: number) => number;
+    readonly witness_committing_tick: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly __wbindgen_export: (a: number, b: number) => number;
+    readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_export3: (a: number) => void;
+    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;
 
 /**
-* Instantiates the given `module`, which can either be bytes or
-* a precompiled `WebAssembly.Module`.
-*
-* @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
-*
-* @returns {InitOutput}
-*/
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
 export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
 
 /**
-* If `module_or_path` is {RequestInfo} or {URL}, makes a request and
-* for everything else, calls `WebAssembly.instantiate` directly.
-*
-* @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
-*
-* @returns {Promise<InitOutput>}
-*/
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
 export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;
