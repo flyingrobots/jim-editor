@@ -58,7 +58,8 @@ const ALLOWLIST = Object.freeze([PAGES_FILE, LEDGER_FILE]);
 // file is on the allowlist (those get their own per-job tests below).
 function refusedGrants(file, text) {
   if (ALLOWLIST.includes(file)) return [];
-  return [/^[ \t]+permissions:/m, /:\s*write\s*$/m].filter((pattern) => pattern.test(text)).map(String);
+  // Any spelling of a write grant: a trailing comment, quotes, `write-all` or a one-line map count.
+  return [/^[ \t]+permissions:/m, /\bwrite(?:-all)?\b/i].filter((pattern) => pattern.test(text)).map(String);
 }
 
 test('every workflow except Pages and the changelog ledger has no job-level permissions and no write grants', () => {
@@ -88,6 +89,35 @@ test('a write grant or job-level permissions in any other workflow, job or grant
   assert.notEqual(jobs(`${ledger}  second:\n    permissions:\n      contents: write\n`).length, 1);
   const widenedPages = read(PAGES_FILE).replace(/^jobs:\n/m, 'jobs:\n  extra:\n    permissions:\n      contents: write\n');
   assert.notEqual(jobs(widenedPages).length, 2);
+});
+
+const wordCount = (text, word) => (text.match(new RegExp(`\\b${word}\\b`, 'gi')) ?? []).length;
+const jobKeys = (text) => [...(text.split(/^jobs:\n/m)[1] ?? '').matchAll(/^ {2}([\w-]+):/gm)].map((m) => m[1]);
+
+// An allowlisted file is compared by its text, not by one spelling of a grant: it has exactly the
+// permissions blocks and exactly the write tokens its allowance names, however they are written.
+test('an allowlisted workflow holds exactly its named permissions and write tokens, in any spelling', () => {
+  const ledger = read(LEDGER_FILE);
+  assert.equal(wordCount(ledger, 'permissions'), 2);
+  assert.equal(wordCount(ledger, 'write'), 1);
+  assert.equal(wordCount(ledger, 'write-all'), 0);
+  assert.deepEqual(jobKeys(ledger), [LEDGER_JOB]);
+  const pages = read(PAGES_FILE);
+  assert.equal(wordCount(pages, 'permissions'), 2);
+  assert.equal(wordCount(pages, 'write'), 2);
+  assert.equal(wordCount(pages, 'write-all'), 0);
+  assert.deepEqual(jobKeys(pages).sort(), ['build', 'deploy']);
+  const widenings = [
+    ledger.replace('contents: write\n', 'contents: write\n      actions: write # x\n'),
+    ledger.replace('contents: write\n', 'contents: write\n      actions: "write"\n'),
+    `${ledger}  other: { permissions: write-all, runs-on: ubuntu-latest }\n`,
+  ];
+  for (const widened of widenings) {
+    assert.notEqual(widened, ledger);
+    const sameShape = wordCount(widened, 'permissions') === 2 && wordCount(widened, 'write') === 1
+      && wordCount(widened, 'write-all') === 0 && jobKeys(widened).join() === LEDGER_JOB;
+    assert.equal(sameShape, false);
+  }
 });
 
 test('in the changelog ledger workflow only the record job widens the token, only to contents write', () => {
