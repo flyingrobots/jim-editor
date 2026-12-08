@@ -42,6 +42,7 @@ fn generated_checkpoint_declaration_ticks_without_mutating_text_and_recovers() {
         let HostResponse::Applied { buffer: edited, .. } = host.handle(HostRequest::Replace {
             request_id: 2,
             buffer_id: buffer.buffer_id,
+            basis_head_id: buffer.head_id.clone(),
             start_byte: 5,
             end_byte: 5,
             insert_text: " world".to_owned(),
@@ -195,6 +196,7 @@ fn generated_operations_tick_in_echo_and_recover_from_the_runtime_wal() {
         } = host.handle(HostRequest::Replace {
             request_id: 2,
             buffer_id: buffer_id.clone(),
+            basis_head_id: initial_head_id.clone(),
             start_byte: 5,
             end_byte: 5,
             insert_text: " world".to_owned(),
@@ -255,6 +257,7 @@ fn generated_operations_tick_in_echo_and_recover_from_the_runtime_wal() {
     } = recovered.handle(HostRequest::Replace {
         request_id: 5,
         buffer_id,
+        basis_head_id: buffer.head_id.clone(),
         start_byte: 11,
         end_byte: 11,
         insert_text: "!".to_owned(),
@@ -311,7 +314,7 @@ fn narrow_replace_preserves_untouched_leaf_identity() {
     let HostResponse::Observed { window: before, .. } = host.handle(HostRequest::Observe {
         request_id: 2,
         buffer_id: buffer.buffer_id.clone(),
-        basis_head_id: buffer.head_id,
+        basis_head_id: buffer.head_id.clone(),
         start_byte: 0,
         end_byte: initial.len() as u64,
         max_bytes: initial.len() as u64,
@@ -334,6 +337,7 @@ fn narrow_replace_preserves_untouched_leaf_identity() {
     let HostResponse::Applied { buffer: edited, .. } = host.handle(HostRequest::Replace {
         request_id: 3,
         buffer_id: buffer.buffer_id.clone(),
+        basis_head_id: buffer.head_id.clone(),
         start_byte: 6144,
         end_byte: 6145,
         insert_text: "x".to_owned(),
@@ -371,6 +375,7 @@ fn empty_replace_is_obstructed_without_advancing_the_causal_head() {
     let HostResponse::Obstructed { message, .. } = host.handle(HostRequest::Replace {
         request_id: 2,
         buffer_id: buffer.buffer_id.clone(),
+        basis_head_id: buffer.head_id.clone(),
         start_byte: 2,
         end_byte: 2,
         insert_text: String::new(),
@@ -399,6 +404,7 @@ fn text_equivalent_replace_is_obstructed_without_advancing_the_causal_head() {
     let HostResponse::Obstructed { message, .. } = host.handle(HostRequest::Replace {
         request_id: 2,
         buffer_id: buffer.buffer_id.clone(),
+        basis_head_id: buffer.head_id.clone(),
         start_byte: 1,
         end_byte: 4,
         insert_text: "ell".to_owned(),
@@ -414,4 +420,64 @@ fn text_equivalent_replace_is_obstructed_without_advancing_the_causal_head() {
         panic!("existing buffer should reopen");
     };
     assert_eq!(unchanged.head_id, buffer.head_id);
+}
+
+#[test]
+fn replace_against_a_stale_basis_is_refused_with_stale_basis_and_keeps_the_head() {
+    let root = tempfile::tempdir().expect("temporary WAL root should exist");
+    let mut host = JeditEchoHost::open(root.path()).expect("Echo host should initialize");
+    let HostResponse::Opened { buffer, .. } = host.handle(open_request(1, "hello")) else {
+        panic!("buffer should open");
+    };
+    let observed_head = buffer.head_id.clone();
+    let HostResponse::Applied {
+        buffer: advanced, ..
+    } = host.handle(HostRequest::Replace {
+        request_id: 2,
+        buffer_id: buffer.buffer_id.clone(),
+        basis_head_id: observed_head.clone(),
+        start_byte: 5,
+        end_byte: 5,
+        insert_text: " world".to_owned(),
+    })
+    else {
+        panic!("an edit at the observed head should apply");
+    };
+
+    let HostResponse::Obstructed { code, message, .. } = host.handle(HostRequest::Replace {
+        request_id: 3,
+        buffer_id: buffer.buffer_id.clone(),
+        basis_head_id: observed_head.clone(),
+        start_byte: 0,
+        end_byte: 1,
+        insert_text: "J".to_owned(),
+    }) else {
+        panic!("an edit at a head the caller no longer observes must be refused");
+    };
+    assert_eq!(code, "stale-basis");
+    assert!(message.contains(&observed_head));
+    assert!(message.contains(&advanced.head_id));
+
+    let HostResponse::Observed { window, .. } = host.handle(HostRequest::Observe {
+        request_id: 4,
+        buffer_id: buffer.buffer_id.clone(),
+        basis_head_id: advanced.head_id.clone(),
+        start_byte: 0,
+        end_byte: 11,
+        max_bytes: 64,
+    }) else {
+        panic!("the current head should still observe");
+    };
+    assert_eq!(window.text, "hello world");
+
+    let HostResponse::Applied { .. } = host.handle(HostRequest::Replace {
+        request_id: 5,
+        buffer_id: buffer.buffer_id,
+        basis_head_id: advanced.head_id,
+        start_byte: 0,
+        end_byte: 1,
+        insert_text: "J".to_owned(),
+    }) else {
+        panic!("the current head should keep editing");
+    };
 }

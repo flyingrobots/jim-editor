@@ -81,6 +81,23 @@ describe('Echo wasm host', () => {
     assert.deepEqual(changes.at(-1), ['/w/a.rs', 'Jello\nworld']);
   });
 
+  it('refuses an edit whose basis is not the head the caller observed, before proposing (#578)', async () => {
+    const echo = fakeEcho();
+    const { port, opened } = await open(echo);
+    const first = await port.replaceRange({ bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 1, insertText: 'J' });
+    assert.equal(first.kind, 'applied');
+    const stale = await port.replaceRange({ bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 1, endByte: 2, insertText: 'X' });
+    assert.equal(stale.kind, 'obstructed');
+    assert.equal(stale.code, 'stale-basis');
+    assert.equal(echo.calls.filter((c) => c[0] === 'propose').length, 1);
+    const view = await port.observeWindow({ bufferId: opened.bufferId, basisHeadId: first.headId, startByte: 0, endByte: 11, maxBytes: 100 });
+    assert.equal(view.text, 'Jello\nworld');
+    const missing = await port.replaceRange({ bufferId: opened.bufferId, startByte: 1, endByte: 2, insertText: 'X' });
+    assert.equal(missing.code, 'stale-basis');
+    const current = await port.replaceRange({ bufferId: opened.bufferId, basisHeadId: first.headId, startByte: 1, endByte: 2, insertText: 'E' });
+    assert.equal(current.kind, 'applied');
+  });
+
   it('takes the latest basis from each result, so consecutive edits succeed', async () => {
     const echo = fakeEcho();
     const { port, opened } = await open(echo);

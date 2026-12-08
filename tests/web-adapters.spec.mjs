@@ -234,6 +234,28 @@ describe('web adapters', () => {
       assert.equal(ok.headId, 'head-2');
     });
 
+    it('refuses an edit against a head that is not current and leaves the text and sequence alone (#578)', async () => {
+      const { host, opened } = await openText('abc');
+      const applied = await host.replaceRange({
+        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 0, insertText: 'x',
+      });
+      const stale = await host.replaceRange({
+        bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 0, insertText: 'y',
+      });
+      assert.equal(stale.kind, 'obstructed');
+      assert.equal(stale.code, 'stale-basis');
+      const missing = await host.replaceRange({ bufferId: opened.bufferId, startByte: 0, endByte: 0, insertText: 'y' });
+      assert.equal(missing.code, 'stale-basis');
+      const read = await host.observeWindow({
+        bufferId: opened.bufferId, basisHeadId: applied.headId, startByte: 0, endByte: 4, maxBytes: 8,
+      });
+      assert.equal(read.text, 'xabc');
+      const current = await host.replaceRange({
+        bufferId: opened.bufferId, basisHeadId: applied.headId, startByte: 0, endByte: 0, insertText: 'z',
+      });
+      assert.equal(current.headId, 'head-3');
+    });
+
     it('refuses a checkpoint or observation against a head that is not current (#520)', async () => {
       const { host, opened } = await openText('abc');
       const applied = await host.replaceRange({
