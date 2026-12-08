@@ -35,7 +35,8 @@ main() {
   }
 
   if ! gh api "$api/git/ref/heads/$branch" >/dev/null 2>&1; then
-    create_branch "$api" "$branch"
+    # A concurrent run may create the branch first; creation failing is fine if the branch now exists.
+    create_branch "$api" "$branch" || gh api "$api/git/ref/heads/$branch" >/dev/null
   fi
 
   for ((attempt = 1; attempt <= max_attempts; attempt++)); do

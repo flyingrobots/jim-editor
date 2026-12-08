@@ -16,7 +16,8 @@ ENTRY_BYTES = ENTRY_TEXT.encode()
 FAKE_GH = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_LOG"
 case "$*" in
-  *"git/ref/heads/"*) [[ ${FAKE_REF_EXISTS:-} == 1 ]] || exit 1 ;;
+  *"git/ref/heads/"*) [[ ${FAKE_REF_EXISTS:-} == 1 || -e "$FAKE_LOG.raced" ]] || exit 1 ;;
+  *"git/refs"*) if [[ ${FAKE_BRANCH_RACE:-} == 1 ]]; then : > "$FAKE_LOG.raced"; exit 1; fi ;;
   *"git/trees"*) echo treesha ;;
   *"git/commits"*) echo commitsha ;;
   *"--method PUT"*) [[ ${FAKE_PUT_FAILS:-} == 1 ]] && exit 1 ;;
@@ -82,6 +83,11 @@ class Store(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(puts(calls), [])
         self.assertEqual(len([c for c in calls if "contents/entries/" in c]), 3)
+
+    def test_losing_the_branch_creation_race_is_not_an_error(self):
+        done, calls = run_store(FAKE_BRANCH_RACE=1)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(len(puts(calls)), 1)
 
     def test_nothing_is_ever_written_to_the_default_branch(self):
         _, calls = run_store()
