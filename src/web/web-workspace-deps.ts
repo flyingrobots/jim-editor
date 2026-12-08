@@ -21,6 +21,8 @@ import { resolveInitialJeditTheme } from '../ui/jedit-themes.js';
 import type { createWorkspaceRuntime } from '../app/workspace/runtime.js';
 import { createWebEchoHost } from '../adapters/web/web-echo-host.js';
 import type { WebFileSystemBundle } from '../adapters/web/web-filesystem.js';
+import type { EchoReceiptLoggedHost } from '../adapters/echo-receipt-log-host.js';
+import type { PlatformLinkOpenerPort } from '../ports/platform-link-opener.js';
 
 export type WebWorkspaceRuntimeDependencies = Parameters<typeof createWorkspaceRuntime>[0];
 
@@ -30,6 +32,13 @@ export interface WebWorkspaceDependenciesOptions {
   readonly initialRows: number;
   readonly initialWorkingDirectory: string;
   readonly onBufferChanged?: (projectionPath: string | null, text: string) => void;
+  /**
+   * An Echo host behind a receipt log. Without one the page edits a local
+   * preview buffer and Jim reports `local`; with one, Jim is Echo-backed. The
+   * supplied host reports its own changes, so `onBufferChanged` is not wired to it.
+   */
+  readonly echoAuthority?: EchoReceiptLoggedHost;
+  readonly linkOpener?: PlatformLinkOpenerPort;
 }
 
 function createWebFooterPreferences(): FooterPreferencesPort {
@@ -157,7 +166,11 @@ export function createWebWorkspaceDependencies(
     fileSystem: options.fsBundle.fileSystem,
     editorFile: options.fsBundle.editorFile,
     graftDiagnostics,
-    productionTextSession: createWorkspaceProductionTextSession(createWebEchoHost(options.onBufferChanged)),
+    productionTextSession: createWorkspaceProductionTextSession(
+      options.echoAuthority?.host ?? createWebEchoHost(options.onBufferChanged),
+    ),
+    ...(options.echoAuthority === undefined ? {} : { receiptLog: options.echoAuthority.receiptLog }),
+    ...(options.linkOpener === undefined ? {} : { linkOpener: options.linkOpener }),
     graftSession,
     sourceHighlighter: highlighter,
     previewHighlighter: highlighter,

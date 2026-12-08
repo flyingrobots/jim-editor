@@ -6,6 +6,15 @@ export const EchoTextHostOutcomeKinds = Object.freeze({
   Obstructed: 'obstructed',
 } as const);
 
+/**
+ * Codes the adapter itself returns when Echo never answered (the host process
+ * is gone or sent something unreadable). They are not Echo refusals.
+ */
+export const EchoTextHostAdapterObstructionCodes = Object.freeze({
+  Unavailable: 'echo-host-unavailable',
+  Protocol: 'echo-host-protocol-obstructed',
+} as const);
+
 export const EchoTextHostRequestKinds = Object.freeze({
   Open: 'open',
   Replace: 'replace',
