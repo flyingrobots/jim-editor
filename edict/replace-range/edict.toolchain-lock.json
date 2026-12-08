@@ -16,11 +16,11 @@
     "files": [
       {
         "path": "package.json",
-        "sha256": "1c267e3ab0f9a4d4d45e25b5cc62a0f6ee627ea074a503665953992b2dc2e0bb"
+        "sha256": "bb9d287920a02465f3c54d4ed958ab7633cef4743301fb328e576cd7fd67bced"
       },
       {
         "path": "package-lock.json",
-        "sha256": "80e8a8fa15b61deead5c79388757ff74629d66a4b42ac38f5c3de21248f713d7"
+        "sha256": "f89b76bdeb4abf3b4e7faae0ed33ce67067d0159e9f0d860074922706e8fa028"
       },
       {
         "path": ".github/workflows/ci.yml",
