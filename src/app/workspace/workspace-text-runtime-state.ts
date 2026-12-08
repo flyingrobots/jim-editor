@@ -1,3 +1,4 @@
+import type { EditorMode } from './editor/mode.js';
 import type { Cmd, RuntimeIssue } from '@flyingrobots/bijou-tui';
 import { pushRuntimeIssueToast } from '../../ui/feedback.js';
 import {
@@ -214,6 +215,7 @@ function applyAppliedTextEditResult(
   if (msg.result.kind !== WorkspaceTextResultKinds.Applied) {
     return [model, []];
   }
+  const admittedMode = msg.requestId === authority.pendingClientSeq ? authority.pendingEditorMode : undefined;
   const withCache = workspaceTextAuthorityWithCache(
     workspaceTextAuthorityWithAppliedJeditCommandReceipt(
       authority, msg.requestId, msg.result.receiptId, undefined,
@@ -221,11 +223,14 @@ function applyAppliedTextEditResult(
     ),
     msg.result.cache,
   );
-  const withCurrentObservation = workspaceTextAuthorityWithCurrentJeditCommandObservation(withCache);
+  const withCurrentObservation = {
+    ...workspaceTextAuthorityWithCurrentJeditCommandObservation(withCache),
+    pendingEditorMode: undefined,
+  };
   const applied = {
     ...model, inlinePanel: undefined,
     textAuthority: withCurrentObservation,
-    editor: editorAfterTextEdit(model, withCurrentObservation, msg.result.cursorAfter),
+    editor: editorAfterTextEdit(model, withCurrentObservation, msg.result.cursorAfter, admittedMode),
   };
   return refreshAfterEdit(deps, applied);
 }
@@ -275,8 +280,10 @@ function editorAfterTextEdit(
   model: WorkspaceModel,
   authority: Extract<WorkspaceModel['textAuthority'], { kind: typeof WorkspaceTextAuthorityKinds.Opened }>,
   cursorAfter: WorkspaceTextAppliedResult['cursorAfter'],
+  admittedMode?: EditorMode,
 ) {
-  const editor = workspaceModelWithTextAuthorityEditor(model, authority).editor;
+  const projected = workspaceModelWithTextAuthorityEditor(model, authority).editor;
+  const editor = projected == null || admittedMode == null ? projected : { ...projected, mode: admittedMode };
   if (editor == null || cursorAfter == null) {
     return editor;
   }
