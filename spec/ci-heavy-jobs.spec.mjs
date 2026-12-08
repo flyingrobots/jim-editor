@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
-import { planChangedShards } from '../scripts/ci/changed-shards.mjs';
+import { changedPaths, planChangedShards } from '../scripts/ci/changed-shards.mjs';
 import { TEST_SHARD_NAMES } from '../scripts/ci/test-shards.mjs';
 import { classifyHeaviness } from '../scripts/ci/heavy-paths.mjs';
 
@@ -139,5 +143,35 @@ test('the filter never classifies its own files as light', () => {
   ];
   for (const path of filterFiles) {
     assert.equal(planChangedShards([path]).heavy, true, path);
+  }
+});
+
+function git(directory, ...args) {
+  const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+    cwd: directory,
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+test('moving a heavy-job input into a light directory still reports the source path', () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'jedit-rename-'));
+  try {
+    git(directory, 'init', '-q', '-b', 'main');
+    mkdirSync(path.join(directory, 'native'));
+    mkdirSync(path.join(directory, 'docs'));
+    writeFileSync(path.join(directory, 'native', 'host.rs'), 'fn main() {}\n'.repeat(20));
+    git(directory, 'add', '.');
+    git(directory, 'commit', '-q', '-m', 'base');
+    const base = git(directory, 'rev-parse', 'HEAD');
+    renameSync(path.join(directory, 'native', 'host.rs'), path.join(directory, 'docs', 'host.md'));
+    git(directory, 'add', '-A');
+    git(directory, 'commit', '-q', '-m', 'move');
+    const paths = changedPaths(base, 'HEAD', directory);
+    assert.deepEqual([...paths].sort(), ['docs/host.md', 'native/host.rs']);
+    assert.equal(planChangedShards(paths).heavy, true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });

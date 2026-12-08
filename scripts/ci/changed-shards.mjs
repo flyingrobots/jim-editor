@@ -245,9 +245,11 @@ function requiredValue(args, index, flag) {
   return value;
 }
 
-function changedPaths(baseRef, headRef) {
-  const result = spawnSync('git', ['diff', '--name-only', baseRef, headRef], {
-    cwd: process.cwd(),
+export function changedPaths(baseRef, headRef, cwd = process.cwd()) {
+  // --no-renames: a rename lists its old path as a deletion too, so moving a heavy-job input into
+  // a light directory cannot hide the source path.
+  const result = spawnSync('git', ['diff', '--name-only', '--no-renames', baseRef, headRef], {
+    cwd,
     encoding: 'utf8',
   });
   if (result.status !== 0) {
