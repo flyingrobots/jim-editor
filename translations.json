@@ -259,7 +259,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -522,7 +524,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -785,7 +789,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -1048,7 +1054,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -1311,7 +1319,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -1574,7 +1584,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -1837,7 +1849,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -2100,7 +2114,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -2363,7 +2379,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -2626,7 +2644,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -2889,7 +2909,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -3152,7 +3174,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -3415,7 +3439,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -3678,7 +3704,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -3941,7 +3969,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -4204,7 +4234,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -4467,7 +4499,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -4730,7 +4764,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -4993,7 +5029,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     },
@@ -5256,7 +5294,9 @@
           "probe_unknown_title": "Probe: a head Echo never held",
           "probe_no_old_head": "No earlier head yet: edit the buffer, then try again.",
           "probe_refused": "Refused at head {head}: {message}",
-          "probe_answered": "Echo answered a read at head {head}."
+          "probe_answered": "Echo answered a read at head {head}.",
+          "probe_refused_unknown": "Refused: {message}",
+          "probe_answered_unknown": "Echo answered a read at a head the buffer never held."
         }
       }
     }

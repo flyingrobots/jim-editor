@@ -1,4 +1,5 @@
 import {
+  EchoTextHostAdapterObstructionCodes,
   EchoTextHostOutcomeKinds,
   type EchoTextContractHostPort,
 } from '../ports/echo-text-contract-host.js';
@@ -15,6 +16,8 @@ export interface EchoReceiptLoggedHost {
   readonly host: EchoTextContractHostPort;
   readonly receiptLog: EchoReceiptLogPort;
 }
+
+const ADAPTER_CODES: ReadonlySet<string> = new Set(Object.values(EchoTextHostAdapterObstructionCodes));
 
 interface LoggableOutcome {
   readonly kind: string;
@@ -60,7 +63,9 @@ function entryOf(outcome: LoggableOutcome): EchoReceiptLogEntry | undefined {
       admittedTickId: outcome.admittedTickId,
     };
   }
-  return outcome.kind === EchoTextHostOutcomeKinds.Obstructed && outcome.code !== undefined
-    ? { kind: EchoReceiptLogEntryKinds.Refused, code: outcome.code }
-    : undefined;
+  // A code the adapter made up because Echo never answered is not a refusal.
+  const refused = outcome.kind === EchoTextHostOutcomeKinds.Obstructed &&
+    outcome.code !== undefined &&
+    !ADAPTER_CODES.has(outcome.code);
+  return refused ? { kind: EchoReceiptLogEntryKinds.Refused, code: outcome.code } : undefined;
 }

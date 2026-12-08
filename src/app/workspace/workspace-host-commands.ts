@@ -10,6 +10,7 @@ import { WorkspaceMessageTypes, type WorkspaceMsg } from './msg.js';
 import {
   ProductionTextSessionOutcomeKinds,
   type ProductionTextSession,
+  type ProductionTextWindowOutcome,
 } from './production-text-session.js';
 import { WorkspaceBufferCausalDurabilityKinds } from './workspace-buffer-durability.js';
 import { workspaceCommandHelpLines, workspaceCommandHelpTitle } from './workspace-command-catalog.js';
@@ -52,14 +53,11 @@ const KEYS = Object.freeze({
   ProbeNoOldHead: 'hostCommand.probe_no_old_head',
   ProbeRefused: 'hostCommand.probe_refused',
   ProbeAnswered: 'hostCommand.probe_answered',
+  ProbeRefusedUnknown: 'hostCommand.probe_refused_unknown',
+  ProbeAnsweredUnknown: 'hostCommand.probe_answered_unknown',
 } as const);
 /** The most receipts the panel lists, newest first; the rest are counted. */
 const RECEIPTS_SHOWN = 6;
-/**
- * A well-formed head (the native host decodes every head as 64 hex digits)
- * that no buffer has held: Echo is asked to read at it and refuses.
- */
-const NEVER_HELD_HEAD = 'ab'.repeat(32);
 const PROBE_WINDOW_BYTES = 1;
 const PROBE_WINDOW_START = 0;
 const LINE_SEPARATOR = '\n';
@@ -164,21 +162,20 @@ function dispatchProbe(
     context,
   );
   const authority = model.textAuthority;
-  if (context.deps.receiptLog === undefined || authority.kind !== WorkspaceTextAuthorityKinds.Opened || model.editor == null) {
+  const session = context.deps.productionTextSession;
+  if (!canProbe(model, context, kind) || authority.kind !== WorkspaceTextAuthorityKinds.Opened || model.editor == null) {
     return warn(KEYS.NoAuthority);
   }
-  const head = kind === ProbeKinds.Stale ? earlierHead(model) : NEVER_HELD_HEAD;
-  if (head === undefined) return warn(KEYS.ProbeNoOldHead);
-  const request = {
-    session: context.deps.productionTextSession,
-    i18n: t,
-    title,
-    bufferId: authority.bufferId,
-    head,
-    editor: model.editor,
-    atMs: context.nowMs(),
-  };
+  const head = kind === ProbeKinds.Stale ? earlierHead(model) : undefined;
+  if (kind === ProbeKinds.Stale && head === undefined) return warn(KEYS.ProbeNoOldHead);
+  const request = { session, i18n: t, title, kind, bufferId: authority.bufferId, head, editor: model.editor, atMs: context.nowMs() };
   return [{ ...closeWorkspaceCommandLine(model), inlinePanel: undefined }, [probeCmd(request)]];
+}
+
+function canProbe(model: WorkspaceModel, context: WorkspaceKeyBindingContext, kind: ProbeKind): boolean {
+  const opened = model.textAuthority.kind === WorkspaceTextAuthorityKinds.Opened && model.editor != null;
+  const supported = kind === ProbeKinds.Stale || context.deps.productionTextSession.observeUnheldHead !== undefined;
+  return opened && supported && context.deps.receiptLog !== undefined;
 }
 
 /** The head the buffer was imported at, when the buffer has since moved on from it. */
@@ -196,29 +193,26 @@ interface ProbeRequest {
   readonly session: ProductionTextSession;
   readonly i18n: I18nPort;
   readonly title: string;
+  readonly kind: ProbeKind;
   readonly bufferId: string;
-  readonly head: string;
+  /** The earlier head to replay; set exactly for a stale probe. */
+  readonly head: string | undefined;
   readonly editor: EditorState;
   readonly atMs: number;
 }
 
-/** Reads one byte at `head` through the same observe path the editor uses. */
+/** Reads one byte at a head through the same observe path the editor uses. */
 function probeCmd(request: ProbeRequest): Cmd<WorkspaceMsg> {
   const anchor = workspaceInlinePanelAnchorFromEditor(request.editor);
   return async () => {
     const outcome = await probeOutcome(request);
     const answered = outcome?.kind === ProductionTextSessionOutcomeKinds.Observed;
-    const refusal = outcome?.kind === ProductionTextSessionOutcomeKinds.Obstructed
-      ? outcome.obstruction.issue.message
-      : undefined;
     return {
       type: WorkspaceMessageTypes.InlineReportResult,
       bufferId: request.bufferId,
       report: {
         title: request.title,
-        message: answered
-          ? request.i18n.t(KEYS.ProbeAnswered, { head: request.head })
-          : request.i18n.t(KEYS.ProbeRefused, { head: request.head, message: refusal ?? '' }),
+        message: probeMessage(request, outcome),
         tone: answered ? WORKSPACE_INLINE_PANEL_TONE.Info : WORKSPACE_INLINE_PANEL_TONE.Warning,
       },
       anchor,
@@ -227,11 +221,26 @@ function probeCmd(request: ProbeRequest): Cmd<WorkspaceMsg> {
   };
 }
 
-function probeOutcome(request: ProbeRequest) {
+function probeMessage(request: ProbeRequest, outcome: ProductionTextWindowOutcome | undefined): string {
+  const answered = outcome?.kind === ProductionTextSessionOutcomeKinds.Observed;
+  const refusal = outcome?.kind === ProductionTextSessionOutcomeKinds.Obstructed
+    ? outcome.obstruction.issue.message
+    : '';
+  const values = { head: request.head ?? '', message: refusal };
+  if (request.kind === ProbeKinds.Unknown) {
+    return request.i18n.t(answered ? KEYS.ProbeAnsweredUnknown : KEYS.ProbeRefusedUnknown, values);
+  }
+  return request.i18n.t(answered ? KEYS.ProbeAnswered : KEYS.ProbeRefused, values);
+}
+
+function probeOutcome(request: ProbeRequest): Promise<ProductionTextWindowOutcome | undefined> {
+  if (request.kind === ProbeKinds.Unknown) {
+    return request.session.observeUnheldHead?.({ bufferId: request.bufferId, atMs: request.atMs }) ?? Promise.resolve(undefined);
+  }
   const start = makeByteOffset(PROBE_WINDOW_START);
   const end = makeByteOffset(PROBE_WINDOW_BYTES);
   const range = start.ok && end.ok ? makeTextByteRange(start.value, end.value) : undefined;
-  return range?.ok === true
+  return range?.ok === true && request.head !== undefined
     ? request.session.observeWindow({
         bufferId: request.bufferId,
         basisHeadId: request.head,

@@ -27,6 +27,8 @@ export interface JeditTextWindowMaterializationProvenance {
   readonly key: JeditTextWindowMaterializationKey;
   readonly completeness: typeof JEDIT_TEXT_WINDOW_MATERIALIZATION_COMPLETENESS_COMPLETE;
   readonly materializedProjectionBytes: number;
+  /** The worldline tick the host resolved this reading at, as the host reported it; absent when it reports none. */
+  readonly observedWorldlineTick?: number;
 }
 
 export interface JeditTextWindowMaterialization extends JeditTextWindowMaterializationProvenance {

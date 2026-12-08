@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createWebEchoHost } from '../dist/adapters/web/web-echo-host.js';
 import { ECHO_RECEIPT_LOG_CAPACITY, withEchoReceiptLog } from '../dist/adapters/echo-receipt-log-host.js';
 import { createWorkspaceProductionTextDependencies } from '../dist/adapters/workspace-production-text-dependencies.js';
+import { EchoTextHostAdapterObstructionCodes } from '../dist/ports/echo-text-contract-host.js';
 import { EchoReceiptLogEntryKinds } from '../dist/ports/echo-receipt-log.js';
 
 const FILE_BASIS = { kind: 'missing' };
@@ -29,6 +30,20 @@ describe('the receipt log around an Echo host (#637)', () => {
       await bare.replaceRange({ ...edit, bufferId: bareOpened.bufferId }),
       { ...applied, bufferId: bareOpened.bufferId },
     );
+  });
+
+  it('does not log a code the adapter made up when Echo never answered', async () => {
+    const down = {
+      kind: 'obstructed', code: EchoTextHostAdapterObstructionCodes.Unavailable, message: 'host gone',
+    };
+    const { host, receiptLog } = withEchoReceiptLog({
+      ...createWebEchoHost(),
+      replaceRange: async () => down,
+      observeWindow: async () => ({ ...down, code: EchoTextHostAdapterObstructionCodes.Protocol }),
+    });
+    await host.replaceRange({ bufferId: 'b', startByte: 0, endByte: 0, insertText: '' });
+    await host.observeWindow({ bufferId: 'b', basisHeadId: 'h', startByte: 0, endByte: 1, maxBytes: 1 });
+    assert.deepEqual(receiptLog.entries(), []);
   });
 
   it('logs nothing for an observation that succeeds', async () => {

@@ -14,8 +14,6 @@ const KEYS = Object.freeze({
   AuthorityEchoTick: 'footer.status.authority_echo_tick',
 } as const);
 const ONE_BASED = 1;
-const FRONTIER_SEPARATOR = ':';
-const NOT_FOUND = -1;
 
 /**
  * The status segments every Jim shows, native and web: the wordmark, the authority
@@ -41,22 +39,9 @@ export function footerStatusSegments(model: WorkspaceModel): readonly string[] {
 function authorityState(model: WorkspaceModel): string {
   const t = model.i18n;
   if (model.echoBacked !== true) return t.t(KEYS.AuthorityLocal);
-  const tick = observedWorldlineTick(model);
-  return tick === undefined ? t.t(KEYS.AuthorityEcho) : t.t(KEYS.AuthorityEchoTick, { tick });
-}
-
-/**
- * The worldline tick of the host's last reading, which the adapter writes as
- * `<worldline>:<tick>` into the reading's frontier reference.
- */
-function observedWorldlineTick(model: WorkspaceModel): number | undefined {
   const authority = model.textAuthority;
-  const ref = authority.kind === WorkspaceTextAuthorityKinds.Opened
-    ? authority.cache?.materialization.key.basis.requestFrontierRef
+  const tick = authority.kind === WorkspaceTextAuthorityKinds.Opened
+    ? authority.cache?.materialization.observedWorldlineTick
     : undefined;
-  if (ref === undefined) return undefined;
-  const tick = Number(ref.slice(ref.lastIndexOf(FRONTIER_SEPARATOR) + ONE_BASED));
-  return ref.lastIndexOf(FRONTIER_SEPARATOR) !== NOT_FOUND && Number.isSafeInteger(tick) && tick >= 0
-    ? tick
-    : undefined;
+  return tick === undefined ? t.t(KEYS.AuthorityEcho) : t.t(KEYS.AuthorityEchoTick, { tick });
 }

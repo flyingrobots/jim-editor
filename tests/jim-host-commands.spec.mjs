@@ -176,12 +176,27 @@ describe(':try-stale and :try-unknown (#637)', () => {
     }
   });
 
-  it('probes with a well-formed head the native host can decode, and one no buffer held', async () => {
+  it('asks the host to read at a head it never held, minted below the app boundary', async () => {
+    const { createWorkspaceProductionTextSession } = await import('../dist/adapters/workspace-production-text-session.js');
+    const { createWebEchoHost } = await import('../dist/adapters/web/web-echo-host.js');
+    const seen = [];
+    const inner = createWebEchoHost();
+    const session = createWorkspaceProductionTextSession({
+      ...inner,
+      observeWindow: (request) => { seen.push(request); return inner.observeWindow(request); },
+    });
+    const opened = await session.openBuffer({ bufferKey: 'k', initialText: 'abc', projectionPath: '/p', hostBasis: { kind: 'missing' }, atMs: 0 });
+    const outcome = await session.observeUnheldHead({ bufferId: opened.bufferId, atMs: 0 });
+    assert.equal(outcome.kind, 'obstructed');
+    assert.equal(seen.length, 1);
+    assert.match(seen[0].basisHeadId, /^[0-9a-f]{64}$/, 'a head the native host can decode');
+    assert.notEqual(seen[0].basisHeadId, opened.textBasis.basisHeadId);
+  });
+
+  it('shows the host\'s own refusal text for the unknown probe', async () => {
     const { runtime } = jimRuntime({ echo: true });
     const model = await runCommand(runtime, await startedModel(runtime), 'try-unknown');
-    const head = model.inlinePanel.message.match(/head ([0-9a-f]+)/)?.[1];
-    assert.match(head ?? '', /^[0-9a-f]{64}$/);
-    assert.notEqual(head, model.textAuthority.durability.causal.headId);
+    assert.match(model.inlinePanel.message, /^Refused: /);
   });
 
   it('drops a result that arrives after the cursor or the buffer moved on', async () => {

@@ -19,8 +19,6 @@ export interface MountJimBrowserOptions {
   readonly storage?: WebStorageLike;
   readonly onChange?: (filePath: string, content: string) => void;
   readonly onSave?: (filePath: string, content: string) => void;
-  /** Called after each paint with the editor's mode and one-based cursor position. */
-  readonly onStatus?: (status: JimBrowserStatus) => void;
   /** An Echo host behind a receipt log; without it Jim is a local preview. */
   readonly echoAuthority?: EchoReceiptLoggedHost;
   /** Defaults to opening a new tab with `window.open`. */
@@ -32,12 +30,6 @@ const browserLinkOpener: PlatformLinkOpenerPort = {
     window.open(url, '_blank', 'noopener,noreferrer');
   },
 };
-
-export interface JimBrowserStatus {
-  readonly mode: string;
-  readonly line: number;
-  readonly column: number;
-}
 
 export interface JimBrowserFileOptions {
   readonly readOnly?: boolean;
@@ -128,7 +120,6 @@ function isSurfaceView(view: ReturnType<ReturnType<typeof createWorkspaceRuntime
 function createRuntimeDriver(
   runtime: ReturnType<typeof createWorkspaceRuntime>,
   canvas: HTMLCanvasElement,
-  onStatus?: (status: JimBrowserStatus) => void,
 ) {
   let [model, cmds] = runtime.init();
   let stopped = false;
@@ -137,8 +128,6 @@ function createRuntimeDriver(
     if (stopped) return;
     const view = runtime.view(model);
     if (isSurfaceView(view)) renderSurfaceToCanvas(view, canvas);
-    const editor = model.editor;
-    if (editor) onStatus?.({ mode: editor.mode, line: editor.cursorRow + 1, column: editor.cursorCol + 1 });
   };
   const dispatch = (msg: WorkspaceRuntimeMsg) => {
     if (stopped) return;
@@ -208,7 +197,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     linkOpener: options.linkOpener ?? browserLinkOpener,
     ...(options.echoAuthority === undefined ? {} : { echoAuthority: options.echoAuthority }),
   });
-  const driver = createRuntimeDriver(createJimBrowserRuntime(deps, { fsBundle, initialFile: options.initialFile }), canvas, options.onStatus);
+  const driver = createRuntimeDriver(createJimBrowserRuntime(deps, { fsBundle, initialFile: options.initialFile }), canvas);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey) return;
     event.preventDefault();
