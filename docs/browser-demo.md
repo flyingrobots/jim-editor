@@ -5,7 +5,7 @@ canvas host and `src/web/demo.ts` mounts Jim's browser host in it. The page has
 no top bar, status bar, links, badge or focus frame of its own: everything on
 screen is drawn by Jim, so the native terminal and the page show the same
 features. `npm run build:site` assembles `dist/site` (the bundled entry, the
-page, `welcome.rs` and `.nojekyll`); it needs no `cargo`.
+page, `welcome.rs`, the vendored Echo module and `.nojekyll`); it needs no `cargo`.
 
 ## What Jim shows, native and web
 
@@ -35,14 +35,27 @@ browser, so the tour does not teach them.
 
 ## What the page claims
 
-Stage 1 runs on the TypeScript browser host described in
-[ADR 0163](design/0163-browser-echo-host.md). Edits apply to a local preview
-buffer in the tab; Echo does not admit or commit them yet. Jim's footer says
-`local` and the badge says `Preview`, and `:about` states the stage; with no Echo
-host it makes no claim about Echo, receipts, causal history or memory. A host
-behind `withEchoReceiptLog` (the native `jedit-echo-host` already, and the web
-Echo host once it lands) turns the badge to `Echo` and enables the receipt and
-probe commands.
+With the vendored Echo module loaded (stage 2), `src/web/demo.ts` passes
+`echoAuthority: withEchoReceiptLog(createEchoWasmHost(module))` to
+`mountJimBrowser`. Echo admits and commits every edit with a receipt; the page
+holds no text, and Jim's footer shows `Echo` and `echo · tick N` from the
+runtime. `:about` then shows the tagline "An editor with a memory." and
+`:receipts`, `:try-stale` and `:try-unknown` report what Echo returned. The host
+reports its own changes, so `onBufferChanged` is not wired to it.
+
+If the module cannot load, the page stays the stage 1 labelled preview: edits
+apply to a local preview buffer from [ADR 0163](design/0163-browser-echo-host.md),
+Jim's footer says `local` and the badge says `Preview`, and `:about` makes no
+claim about Echo, receipts, causal history or memory.
+
+The module is `web-demo/vendor/echo/`, pinned by `manifest.json` (Echo commit,
+build command, sha256 of the `.wasm` and the JS glue);
+`tests/web-demo-echo-vendor.spec.mjs` checks the digests. It is a trusted-host
+demo build, not an app-safe package, with an in-memory WAL: no durability or
+crash recovery. Basis values are objects (`{digest, worldlineTick}`); the adapter
+always takes the next basis from Echo's result and never reuses the one it sent.
+Echo's edit is the fixed anchored-atom compare-and-set, not the Ambyte provider
+path.
 
 ## Theme
 

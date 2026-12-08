@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The Pages site edits through Echo's real `warp-wasm` host (#618): the demo
+  passes it to Jim as `echoAuthority`, so the footer shows `Echo` and
+  `echo · tick N`, `:about` shows the tagline, and `:receipts`, `:try-stale`
+  and `:try-unknown` report what Echo returned. The page keeps no text. The
+  vendored module is pinned to Echo `ac418c45` with its digests checked. If it
+  cannot load, the page stays the labelled local preview. The WAL is in memory.
+
 - A Pages workflow builds the demo site and deploys it to
   `flyingrobots.github.io/jim-editor` (#617). Only its deploy job gets
   `pages: write` and `id-token: write`; a new spec holds every workflow to the
