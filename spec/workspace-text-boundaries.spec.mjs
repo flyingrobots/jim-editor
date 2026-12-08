@@ -446,7 +446,9 @@ test('footer renders focused coordinates separately from observed workspace coun
   const footerContext = text.split('\n').at(-1) ?? '';
 
   assert.match(footerMode, /^NORMAL \/repo\/notes.md\s+1:1$/);
-  assert.equal(footerContext.startsWith('/repo'), true);
+  // Jim's status segments come first on this row; the workspace path follows them.
+  assert.equal(footerContext.startsWith('/repo'), false);
+  assert.ok(footerContext.includes('/repo'));
   assert.match(footerContext, /0 modified.*1 buffers/);
   assert.doesNotMatch(footerContext, /git:unknown|remote:unknown|intent:idle/);
 });

@@ -1,0 +1,83 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWebEchoHost } from '../dist/adapters/web/web-echo-host.js';
+import { ECHO_RECEIPT_LOG_CAPACITY, withEchoReceiptLog } from '../dist/adapters/echo-receipt-log-host.js';
+import { createWorkspaceProductionTextDependencies } from '../dist/adapters/workspace-production-text-dependencies.js';
+import { EchoReceiptLogEntryKinds } from '../dist/ports/echo-receipt-log.js';
+
+const FILE_BASIS = { kind: 'missing' };
+const OPEN = { bufferKey: 'k', initialText: 'abc', projectionPath: '/p', hostBasis: FILE_BASIS };
+
+describe('the receipt log around an Echo host (#637)', () => {
+  it('records each applied receipt and refusal code exactly as the host reports them', async () => {
+    const bare = createWebEchoHost();
+    const { host, receiptLog } = withEchoReceiptLog(createWebEchoHost());
+    const opened = await host.openBuffer(OPEN);
+    assert.equal(opened.kind, 'opened');
+    const edit = { bufferId: opened.bufferId, startByte: 0, endByte: 0, insertText: 'x' };
+    const applied = await host.replaceRange(edit);
+    assert.equal(applied.kind, 'applied');
+    const refused = await host.observeWindow({ bufferId: opened.bufferId, basisHeadId: 'never-held', startByte: 0, endByte: 1, maxBytes: 8 });
+    assert.equal(refused.kind, 'obstructed');
+    assert.deepEqual(receiptLog.entries(), [
+      { kind: EchoReceiptLogEntryKinds.Applied, receiptId: applied.receiptId, admittedTickId: applied.admittedTickId },
+      { kind: EchoReceiptLogEntryKinds.Refused, code: refused.code },
+    ]);
+    // A host inside the wrapper answers exactly as it does outside it.
+    const bareOpened = await bare.openBuffer(OPEN);
+    assert.deepEqual(
+      await bare.replaceRange({ ...edit, bufferId: bareOpened.bufferId }),
+      { ...applied, bufferId: bareOpened.bufferId },
+    );
+  });
+
+  it('logs nothing for an observation that succeeds', async () => {
+    const { host, receiptLog } = withEchoReceiptLog(createWebEchoHost());
+    const opened = await host.openBuffer(OPEN);
+    const observed = await host.observeWindow({ bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 3, maxBytes: 8 });
+    assert.equal(observed.kind, 'observed');
+    assert.deepEqual(receiptLog.entries(), []);
+  });
+
+  it('hands out copies and keeps a bounded log', async () => {
+    const { host, receiptLog } = withEchoReceiptLog(createWebEchoHost(), 3);
+    const opened = await host.openBuffer(OPEN);
+    for (let n = 0; n < 5; n += 1) {
+      await host.replaceRange({ bufferId: opened.bufferId, startByte: 0, endByte: 0, insertText: 'y' });
+    }
+    const entries = receiptLog.entries();
+    assert.equal(entries.length, 3);
+    assert.ok(Array.isArray(entries));
+    entries.length = 0;
+    assert.equal(receiptLog.entries().length, 3);
+    assert.ok(ECHO_RECEIPT_LOG_CAPACITY >= 64);
+  });
+
+  it('forwards close only when the host has one', async () => {
+    assert.equal(withEchoReceiptLog(createWebEchoHost()).host.close, undefined);
+    let closed = 0;
+    const inner = { ...createWebEchoHost(), close: async () => { closed += 1; } };
+    await withEchoReceiptLog(inner).host.close();
+    assert.equal(closed, 1);
+  });
+
+  it('is wired behind the native host dependencies, and the host still closes', async () => {
+    let closed = 0;
+    const native = { ...createWebEchoHost(), close: async () => { closed += 1; } };
+    const dependencies = await createWorkspaceProductionTextDependencies(() => native);
+    const outcome = await dependencies.productionTextSession.openBuffer({
+      bufferKey: 'native', initialText: 'abc', projectionPath: '/p', hostBasis: { kind: 'missing' }, atMs: 0,
+    });
+    assert.equal(outcome.kind, 'opened');
+    await dependencies.productionTextSession.replaceRange({
+      bufferId: outcome.bufferId,
+      startByte: { kind: 'utf8-byte-offset', value: 0 },
+      endByte: { kind: 'utf8-byte-offset', value: 0 },
+      insertText: 'z',
+      atMs: 0,
+    });
+    assert.equal(dependencies.receiptLog.entries().filter((e) => e.kind === EchoReceiptLogEntryKinds.Applied).length, 1);
+    await dependencies.closeProductionText();
+    assert.equal(closed, 1);
+  });
+});

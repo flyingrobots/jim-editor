@@ -11,6 +11,15 @@
 //   i    start typing, then Esc to stop
 //
 // Edit anything below too.
+//
+// Then ask Jim about itself. Type : and a command, then Enter:
+//
+//   :about    what this is, and where it lives
+//   :docs     the documentation
+//   :github   the source
+//
+// Once Echo admits your edits, :receipts lists what it returned, and
+// :try-stale and :try-unknown show it refusing a head it should refuse.
 
 fn main() {
     let name = "Jim";

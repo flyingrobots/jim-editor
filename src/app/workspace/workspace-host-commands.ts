@@ -1,0 +1,246 @@
+import type { Cmd } from '@flyingrobots/bijou-tui';
+import { JIM_LINKS } from '../../domain/jim-links.js';
+import { makeByteOffset, makeTextByteRange } from '../../domain/graph-rope-coordinates.js';
+import { EchoReceiptLogEntryKinds, type EchoReceiptLogEntry } from '../../ports/echo-receipt-log.js';
+import type { I18nPort } from '../../ports/i18n.js';
+import { closeWorkspaceCommandLine } from './command-line.js';
+import type { WorkspaceKeyBindingContext } from './key-binding-context.js';
+import type { WorkspaceModel } from './model.js';
+import { WorkspaceMessageTypes, type WorkspaceMsg } from './msg.js';
+import {
+  ProductionTextSessionOutcomeKinds,
+  type ProductionTextSession,
+} from './production-text-session.js';
+import { WorkspaceBufferCausalDurabilityKinds } from './workspace-buffer-durability.js';
+import { workspaceCommandHelpLines, workspaceCommandHelpTitle } from './workspace-command-catalog.js';
+import { WorkspaceCommandNames } from './workspace-command-names.js';
+import { WorkspaceTextAuthorityKinds } from './workspace-text-authority.js';
+import { showWorkspaceReport, type WorkspaceReport } from './workspace-report-panel.js';
+import {
+  WORKSPACE_INLINE_PANEL_TONE,
+  workspaceInlinePanelAnchorFromEditor,
+} from './workspace-why-range.js';
+import type { EditorState } from './editor/model.js';
+
+type CommandResult = [WorkspaceModel, Cmd<WorkspaceMsg>[]];
+
+const HOST_COMMAND_NAMES: ReadonlySet<string> = new Set([
+  WorkspaceCommandNames.About,
+  WorkspaceCommandNames.Docs,
+  WorkspaceCommandNames.Github,
+  WorkspaceCommandNames.Receipts,
+  WorkspaceCommandNames.TryStale,
+  WorkspaceCommandNames.TryUnknown,
+]);
+const KEYS = Object.freeze({
+  DocsTitle: 'hostCommand.docs_title',
+  GithubTitle: 'hostCommand.github_title',
+  AboutTitle: 'hostCommand.about_title',
+  AboutTagline: 'hostCommand.about_tagline',
+  AboutStageEcho: 'hostCommand.about_stage_echo',
+  AboutStagePreview: 'hostCommand.about_stage_preview',
+  AboutDocs: 'hostCommand.about_docs',
+  AboutGithub: 'hostCommand.about_github',
+  ReceiptsTitle: 'hostCommand.receipts_title',
+  ReceiptsEmpty: 'hostCommand.receipts_empty',
+  ReceiptsApplied: 'hostCommand.receipts_applied',
+  ReceiptsRefused: 'hostCommand.receipts_refused',
+  ReceiptsEarlier: 'hostCommand.receipts_earlier',
+  NoAuthority: 'hostCommand.no_authority',
+  ProbeStaleTitle: 'hostCommand.probe_stale_title',
+  ProbeUnknownTitle: 'hostCommand.probe_unknown_title',
+  ProbeNoOldHead: 'hostCommand.probe_no_old_head',
+  ProbeRefused: 'hostCommand.probe_refused',
+  ProbeAnswered: 'hostCommand.probe_answered',
+} as const);
+/** The most receipts the panel lists, newest first; the rest are counted. */
+const RECEIPTS_SHOWN = 6;
+/** A head no buffer has held: Echo is asked to read at it and refuses. */
+const NEVER_HELD_HEAD = 'jim-probe:never-held-head';
+const PROBE_WINDOW_BYTES = 1;
+const PROBE_WINDOW_START = 0;
+const LINE_SEPARATOR = '\n';
+
+export function dispatchHelpCommand(
+  model: WorkspaceModel,
+  argument: string,
+  context: WorkspaceKeyBindingContext,
+): CommandResult {
+  const commandName = argument.length === 0 ? undefined : argument;
+  return showWorkspaceReport(model, {
+    title: workspaceCommandHelpTitle(commandName),
+    message: workspaceCommandHelpLines(commandName).join(LINE_SEPARATOR),
+    tone: WORKSPACE_INLINE_PANEL_TONE.Info,
+  }, context);
+}
+
+export function isWorkspaceHostCommand(name: string): boolean {
+  return HOST_COMMAND_NAMES.has(name);
+}
+
+export function dispatchWorkspaceHostCommand(
+  model: WorkspaceModel,
+  name: string,
+  context: WorkspaceKeyBindingContext,
+): CommandResult {
+  const t = model.i18n;
+  switch (name) {
+    case WorkspaceCommandNames.Docs:
+      return showLink(model, context, JIM_LINKS.Docs, t.t(KEYS.DocsTitle));
+    case WorkspaceCommandNames.Github:
+      return showLink(model, context, JIM_LINKS.GitHub, t.t(KEYS.GithubTitle));
+    case WorkspaceCommandNames.About:
+      return showWorkspaceReport(model, aboutReport(model), context);
+    case WorkspaceCommandNames.Receipts:
+      return showWorkspaceReport(model, receiptsReport(model, context), context);
+    case WorkspaceCommandNames.TryStale:
+      return dispatchProbe(model, context, ProbeKinds.Stale);
+    default:
+      return dispatchProbe(model, context, ProbeKinds.Unknown);
+  }
+}
+
+function showLink(
+  model: WorkspaceModel,
+  context: WorkspaceKeyBindingContext,
+  url: string,
+  title: string,
+): CommandResult {
+  context.deps.linkOpener?.open(url);
+  return showWorkspaceReport(model, { title, message: url, tone: WORKSPACE_INLINE_PANEL_TONE.Info }, context);
+}
+
+function aboutReport(model: WorkspaceModel): WorkspaceReport {
+  const t = model.i18n;
+  const echo = model.echoBacked === true;
+  const lines = [
+    ...(echo ? [t.t(KEYS.AboutTagline)] : []),
+    t.t(echo ? KEYS.AboutStageEcho : KEYS.AboutStagePreview),
+    t.t(KEYS.AboutDocs, { url: JIM_LINKS.Docs }),
+    t.t(KEYS.AboutGithub, { url: JIM_LINKS.GitHub }),
+  ];
+  return { title: t.t(KEYS.AboutTitle), message: lines.join(LINE_SEPARATOR), tone: WORKSPACE_INLINE_PANEL_TONE.Info };
+}
+
+function receiptsReport(model: WorkspaceModel, context: WorkspaceKeyBindingContext): WorkspaceReport {
+  const t = model.i18n;
+  const title = t.t(KEYS.ReceiptsTitle);
+  const log = context.deps.receiptLog;
+  if (log === undefined) {
+    return { title, message: t.t(KEYS.NoAuthority), tone: WORKSPACE_INLINE_PANEL_TONE.Warning };
+  }
+  const entries = log.entries();
+  if (entries.length === 0) {
+    return { title, message: t.t(KEYS.ReceiptsEmpty), tone: WORKSPACE_INLINE_PANEL_TONE.Info };
+  }
+  const shown = entries.slice(-RECEIPTS_SHOWN).reverse().map((entry) => receiptLine(t, entry));
+  const hidden = entries.length - shown.length;
+  const lines = hidden > 0 ? [...shown, t.t(KEYS.ReceiptsEarlier, { count: hidden })] : shown;
+  return { title, message: lines.join(LINE_SEPARATOR), tone: WORKSPACE_INLINE_PANEL_TONE.Info };
+}
+
+function receiptLine(t: I18nPort, entry: EchoReceiptLogEntry): string {
+  return entry.kind === EchoReceiptLogEntryKinds.Applied
+    ? t.t(KEYS.ReceiptsApplied, { receiptId: entry.receiptId, tickId: entry.admittedTickId })
+    : t.t(KEYS.ReceiptsRefused, { code: entry.code });
+}
+
+const ProbeKinds = Object.freeze({ Stale: 'stale', Unknown: 'unknown' } as const);
+type ProbeKind = typeof ProbeKinds[keyof typeof ProbeKinds];
+
+function dispatchProbe(
+  model: WorkspaceModel,
+  context: WorkspaceKeyBindingContext,
+  kind: ProbeKind,
+): CommandResult {
+  const t = model.i18n;
+  const title = t.t(kind === ProbeKinds.Stale ? KEYS.ProbeStaleTitle : KEYS.ProbeUnknownTitle);
+  const warn = (key: string): CommandResult => showWorkspaceReport(
+    model,
+    { title, message: t.t(key), tone: WORKSPACE_INLINE_PANEL_TONE.Warning },
+    context,
+  );
+  const authority = model.textAuthority;
+  if (context.deps.receiptLog === undefined || authority.kind !== WorkspaceTextAuthorityKinds.Opened || model.editor == null) {
+    return warn(KEYS.NoAuthority);
+  }
+  const head = kind === ProbeKinds.Stale ? earlierHead(model) : NEVER_HELD_HEAD;
+  if (head === undefined) return warn(KEYS.ProbeNoOldHead);
+  const request = {
+    session: context.deps.productionTextSession,
+    i18n: t,
+    title,
+    bufferId: authority.bufferId,
+    head,
+    editor: model.editor,
+    atMs: context.nowMs(),
+  };
+  return [{ ...closeWorkspaceCommandLine(model), inlinePanel: undefined }, [probeCmd(request)]];
+}
+
+/** The head the buffer was imported at, when the buffer has since moved on from it. */
+function earlierHead(model: WorkspaceModel): string | undefined {
+  const durability = model.textAuthority.kind === WorkspaceTextAuthorityKinds.Opened
+    ? model.textAuthority.durability
+    : undefined;
+  const imported = durability?.importBasisHeadId;
+  const causal = durability?.causal;
+  const current = causal?.kind === WorkspaceBufferCausalDurabilityKinds.Admitted ? causal.headId : undefined;
+  return imported !== undefined && current !== undefined && imported !== current ? imported : undefined;
+}
+
+interface ProbeRequest {
+  readonly session: ProductionTextSession;
+  readonly i18n: I18nPort;
+  readonly title: string;
+  readonly bufferId: string;
+  readonly head: string;
+  readonly editor: EditorState;
+  readonly atMs: number;
+}
+
+/** Reads one byte at `head` through the same observe path the editor uses. */
+function probeCmd(request: ProbeRequest): Cmd<WorkspaceMsg> {
+  const anchor = workspaceInlinePanelAnchorFromEditor(request.editor);
+  return async () => {
+    const outcome = await probeOutcome(request);
+    const answered = outcome?.kind === ProductionTextSessionOutcomeKinds.Observed;
+    const refusal = outcome?.kind === ProductionTextSessionOutcomeKinds.Obstructed
+      ? outcome.obstruction.issue.message
+      : undefined;
+    return {
+      type: WorkspaceMessageTypes.InlineReportResult,
+      bufferId: request.bufferId,
+      report: {
+        title: request.title,
+        message: answered
+          ? request.i18n.t(KEYS.ProbeAnswered, { head: request.head })
+          : request.i18n.t(KEYS.ProbeRefused, { head: request.head, message: refusal ?? '' }),
+        tone: answered ? WORKSPACE_INLINE_PANEL_TONE.Info : WORKSPACE_INLINE_PANEL_TONE.Warning,
+      },
+      anchor,
+      atMs: request.atMs,
+    };
+  };
+}
+
+function probeOutcome(request: ProbeRequest) {
+  const start = makeByteOffset(PROBE_WINDOW_START);
+  const end = makeByteOffset(PROBE_WINDOW_BYTES);
+  const range = start.ok && end.ok ? makeTextByteRange(start.value, end.value) : undefined;
+  return range?.ok === true
+    ? request.session.observeWindow({
+        bufferId: request.bufferId,
+        basisHeadId: request.head,
+        byteRange: range.value,
+        aperture: {
+          cursorLine: PROBE_WINDOW_START,
+          viewportLineCount: PROBE_WINDOW_BYTES,
+          beforeLines: PROBE_WINDOW_START,
+          afterLines: PROBE_WINDOW_START,
+          maxBytes: PROBE_WINDOW_BYTES,
+        },
+        atMs: request.atMs,
+      })
+    : Promise.resolve(undefined);
+}

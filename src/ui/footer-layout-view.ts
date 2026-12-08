@@ -21,6 +21,8 @@ export interface FooterPresentation {
   readonly focused: FooterSurfaceObservation;
   readonly workspace: string;
   readonly globalSummary: string;
+  /** Jim's status segments, painted before the workspace path on the global row. */
+  readonly statusLine?: string;
   readonly globalCompact: string;
   readonly activeToken: JeditStyleToken;
   readonly normalToken: JeditStyleToken;
@@ -52,11 +54,15 @@ export function renderFooterLayout(options: FooterLayoutViewOptions): Surface {
   else if (presentation.layout === FOOTER_LAYOUT.PerPane) paintPaneStatuses(surface, options);
   else paintLocal(surface, options);
   if (!compact) {
-    const globalLine = joinFooterSides(presentation.workspace, presentation.globalSummary, width, presentation.direction);
+    const globalLine = joinFooterSides(globalLeftSide(presentation), presentation.globalSummary, width, presentation.direction);
     paintLine(surface, globalLine, { row: GLOBAL_ROW, x: 0, width }, background);
   }
   paintGlobalEmphasis(surface, options);
   return surface;
+}
+
+function globalLeftSide(presentation: FooterPresentation): string {
+  return [presentation.statusLine ?? '', presentation.workspace].filter(Boolean).join(GAP);
 }
 
 function paintLocal(surface: Surface, options: FooterLayoutViewOptions): void {

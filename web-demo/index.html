@@ -6,71 +6,13 @@
 <title>jim.</title>
 <meta name="color-scheme" content="dark light">
 <style>
-  /* Theme tokens (shadcn names). Contrast checked: text pairs are at least 4.5:1 in both modes. */
-  :root {
-    --background: #16171a;
-    --foreground: #ece7df;
-    --card: #1b1c20;
-    --muted-foreground: #9a968e;
-    --border: #2a2c31;
-    --accent: #e0a458;
-    --accent-foreground: #16171a;
-    --ring: #e0a458;
-    --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
-  }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --background: #f6f2ea;
-      --foreground: #1d1e21;
-      --card: #fbf8f2;
-      --muted-foreground: #5c5850;
-      --border: #d9d3c7;
-      --accent: #8a5a12;
-      --accent-foreground: #fbf8f2;
-      --ring: #8a5a12;
-    }
-  }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; }
-  body { margin: 0; display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font: 13px/1.4 var(--font-mono); }
-  .bar { display: flex; align-items: center; gap: 12px; padding: 0 12px; height: 32px; flex: none; background: var(--card); color: var(--muted-foreground); }
-  .top { border-bottom: 1px solid var(--border); justify-content: space-between; }
-  .status { border-top: 1px solid var(--border); font-size: 12px; }
-  .wordmark { color: var(--foreground); font-weight: 700; font-size: 15px; letter-spacing: -0.02em; text-decoration: none; }
-  .wordmark b { color: var(--accent); }
-  .right { display: flex; align-items: center; gap: 12px; }
-  .status .grow { flex: 1; }
-  .bar a { color: var(--muted-foreground); text-decoration: none; }
-  .bar a:hover, .bar a:focus-visible { color: var(--foreground); text-decoration: underline; outline: none; }
-  .badge { border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; padding: 0 8px; font-size: 11px; line-height: 18px; }
-  .tagline { color: var(--muted-foreground); }
-  .stage { flex: 1; min-height: 0; position: relative; }
-  #editor { position: absolute; inset: 0; background: #070a12; }
-  [hidden] { display: none !important; }
-  @media (max-width: 640px) { #st-enc, #st-lang { display: none; } }
+  /* The page is only Jim's canvas. Every bar, badge and link is drawn by Jim itself. */
+  html, body { height: 100%; margin: 0; background: #070a12; }
+  #editor { position: fixed; inset: 0; }
 </style>
 </head>
 <body>
-<header class="bar top">
-  <a class="wordmark" href="./" aria-label="jim">jim<b>.</b></a>
-  <span class="tagline" id="tagline" hidden></span>
-  <nav class="right" aria-label="Links">
-    <span class="badge" id="badge">Preview</span>
-    <a href="https://github.com/flyingrobots/jim-editor/tree/main/docs">Docs</a>
-    <a href="https://github.com/flyingrobots/jim-editor">GitHub</a>
-  </nav>
-</header>
-<main class="stage">
-  <div id="editor" aria-label="Jim editor"></div>
-</main>
-<footer class="bar status" aria-label="Status">
-  <span id="st-mode">NORMAL</span>
-  <span id="st-pos">Ln 1, Col 1</span>
-  <span class="grow" id="st-tour"></span>
-  <span id="st-enc">UTF-8</span>
-  <span id="st-lang">Rust</span>
-  <span id="st-auth" title="Preview: edits apply to a local preview buffer; Echo admission in the browser is in progress.">Local preview</span>
-</footer>
+<div id="editor" role="application" aria-label="Jim editor"></div>
 <script type="module" src="./demo.js"></script>
 </body>
 </html>
