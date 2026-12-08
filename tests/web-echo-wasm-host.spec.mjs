@@ -155,4 +155,55 @@ describe('Echo wasm host', () => {
     assert.equal(out.kind, 'applied');
     assert.equal(out.receiptId, 'c1');
   });
+
+  it('never presents a locally built identity as Echo provenance', async () => {
+    const echo = fakeEcho();
+    const { port, opened } = await open(echo);
+    const seen = await port.observeWindow({ bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 11, maxBytes: 100 });
+    assert.equal(seen.kind, 'observed');
+    assert.deepEqual(seen.provenance, { kind: 'host-local', echoIssued: false });
+    for (const field of ['worldlineId', 'readingId', 'observerPlanId', 'packageArtifactHash']) {
+      assert.match(seen[field], /^host-local:/, `${field} must be labelled host-local`);
+    }
+  });
+
+  it('keeps distinct buffers distinct in the identities it reports', async () => {
+    const echo = fakeEcho();
+    const port = createEchoWasmHost(echo.api);
+    const file = { kind: 'file', sha256: 'x', byteLength: 11 };
+    const a = await port.openBuffer({ bufferKey: 'a', initialText: 'hello\nworld', projectionPath: null, hostBasis: file });
+    const b = await port.openBuffer({ bufferKey: 'b', initialText: 'hello\nworld', projectionPath: null, hostBasis: file });
+    const ask = (o) => port.observeWindow({ bufferId: o.bufferId, basisHeadId: o.headId, startByte: 0, endByte: 11, maxBytes: 100 });
+    const [seenA, seenB] = [await ask(a), await ask(b)];
+    assert.notEqual(seenA.worldlineId, seenB.worldlineId);
+    assert.notEqual(seenA.readingId, seenB.readingId);
+  });
+
+  it('records host-local identities as host-local in the workspace session, never as Echo evidence', async () => {
+    const { createWorkspaceProductionTextSession } = await import('../dist/adapters/workspace-production-text-session.js');
+    const echo = fakeEcho();
+    const session = createWorkspaceProductionTextSession(createEchoWasmHost(echo.api));
+    const opened = await session.openBuffer({ bufferKey: 'k', initialText: 'hello\nworld', projectionPath: null, hostBasis: { kind: 'missing' }, atMs: 1 });
+    const out = await session.observeWindow({
+      bufferId: opened.bufferId,
+      basisHeadId: opened.textBasis.basisHeadId,
+      byteRange: { startByte: { kind: 'utf8-byte-offset', value: 0 }, endByte: { kind: 'utf8-byte-offset', value: 11 } },
+      aperture: { maxBytes: 100, cursorLine: 0, viewportLineCount: 10 },
+      atMs: 2,
+    });
+    assert.equal(out.kind, 'observed', JSON.stringify(out));
+    const materialization = out.observed.value.materialization;
+    assert.equal(materialization.identitySource, 'host-local');
+    assert.match(materialization.key.basis.worldlineId, /^host-local:/);
+    assert.match(out.observed.evidence.readingId, /^host-local:/);
+  });
+
+  it('keeps the committed byte length when the read-back after a commit fails', async () => {
+    const echo = fakeEcho();
+    const { port, opened } = await open(echo);
+    echo.api.edit_read = () => { throw new Error('closed handle'); };
+    const out = await port.replaceRange({ bufferId: opened.bufferId, startByte: 0, endByte: 11, insertText: 'J' });
+    assert.equal(out.kind, 'applied');
+    assert.equal(out.byteLength, 1);
+  });
 });

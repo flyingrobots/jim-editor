@@ -315,6 +315,7 @@ function windowMaterialization(
     },
     completeness: JEDIT_TEXT_WINDOW_MATERIALIZATION_COMPLETENESS_COMPLETE,
     materializedProjectionBytes: new TextEncoder().encode(outcome.text).length,
+    ...(outcome.provenance?.kind === 'host-local' ? { identitySource: 'host-local' as const } : {}),
     authorityClockLabel: String(outcome.resolvedWorldlineTick),
   };
 }

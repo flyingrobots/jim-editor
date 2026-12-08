@@ -27,6 +27,8 @@ import {
 import { computeLines, decoder, encoder, windowRefusal, isCharBoundary } from './web-text-window.js';
 
 const MAX_WHOLE_NUMBER = 4294967295;
+const HOST_LOCAL_PREFIX = 'host-local:';
+const HOST_LOCAL_PROVENANCE = Object.freeze({ kind: 'host-local', echoIssued: false } as const);
 const HEAD_SEPARATOR = '@';
 const LINE_BREAK = '\n';
 
@@ -178,6 +180,8 @@ function replaceRange(session: EchoSession, request: EchoTextHostReplaceRequest)
   }
   buffer.version += 1;
   buffer.basis = result.committed.basisAfter;
+  // Keep the committed length even if the read-back below fails; a success replaces it with Echo's total.
+  buffer.byteLength = buffer.byteLength - (result.committed.end - result.committed.start) + result.committed.inserted;
   const view = readAfterCommit(session, buffer);
   if (view !== undefined) {
     sync(buffer, view);
@@ -204,10 +208,13 @@ function observeWindow(session: EchoSession, request: EchoTextHostObserveRequest
   while (endByte > request.startByte && !isCharBoundary(bytes, endByte)) endByte -= 1;
   return {
     kind: EchoTextHostOutcomeKinds.Observed,
-    worldlineId: 'echo-worldline',
-    readingId: `echo-read-${view.basis.worldlineTick}`,
-    observerPlanId: 'echo-edit-read',
-    packageArtifactHash: 'echo-warp-wasm',
+    // Echo's edit read returns only the text and its {digest, tick} basis. It issues no worldline,
+    // reading, observer or policy identity, so the host labels these as its own and per buffer.
+    provenance: HOST_LOCAL_PROVENANCE,
+    worldlineId: `${HOST_LOCAL_PREFIX}worldline:${buffer.bufferId}`,
+    readingId: `${HOST_LOCAL_PREFIX}reading:${buffer.bufferId}@${view.basis.worldlineTick}`,
+    observerPlanId: `${HOST_LOCAL_PREFIX}observer:echo-edit-read`,
+    packageArtifactHash: `${HOST_LOCAL_PREFIX}policy:unavailable`,
     bufferId: buffer.bufferId,
     basisHeadId: head,
     rootNodeId: null,

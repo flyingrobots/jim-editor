@@ -9,6 +9,12 @@
   read at a head other than Echo's current one. The page keeps no text. The
   vendored module is pinned to Echo `dac5712e` (a reproducible CI build, run 47984868832) with its digests and a path-leak scan checked. If it
   cannot load, the page stays the labelled local preview. The WAL is in memory.
+  Echo's edit read issues only text and a `{digest, tick}` basis, so the host
+  now labels the worldline, reading, observer and policy identities it reports
+  as `host-local:` (distinct per buffer), marks the observation
+  `provenance: host-local`, and the workspace session records them with
+  `identitySource: host-local` instead of as Echo evidence. A committed edit
+  keeps its committed byte length if the read-back fails.
 
 - The `echo / no text intrinsic` scan no longer counts Echo's test-only module
   chains and example targets as production (#633). A `#[cfg(test)] #[path]`

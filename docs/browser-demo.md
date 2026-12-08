@@ -96,3 +96,14 @@ repository settings; the workflow does not change settings. Its token reads
 repository contents, and only the `deploy` job also gets `pages: write` and
 `id-token: write`. `spec/pages-workflow-hardening.spec.mjs` holds that line and
 keeps every other workflow and job on the read-only rules of #533.
+
+## Provenance Echo does not issue
+
+Echo's edit read returns the text and a `{digest, worldlineTick}` basis only. It
+issues no worldline, reading, observer or policy identity. The host therefore
+reports those four values prefixed `host-local:` (the worldline and reading carry
+the buffer id, so two buffers never share one), sets `provenance: host-local`
+on the observation, and the workspace session copies that into the
+materialization as `identitySource: host-local`. Receipts, ticks and text come
+from Echo unchanged. Echo-issued provenance needs a new `warp-wasm` export; the
+port-wide change is tracked separately from #578, which covers caller bases only (decision task #672).
