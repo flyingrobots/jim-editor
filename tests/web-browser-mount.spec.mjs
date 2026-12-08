@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWebFileSystem } from '../dist/adapters/web/web-filesystem.js';
 import { createWebEchoHost } from '../dist/adapters/web/web-echo-host.js';
-import { createWebWorkspaceDependencies } from '../dist/adapters/web/web-workspace-deps.js';
+import { createWebWorkspaceDependencies } from '../dist/web/web-workspace-deps.js';
 import { WorkspaceMessageTypes } from '../dist/app/workspace/msg.js';
 import { createJimBrowserRuntime } from '../dist/web/jim-browser-runtime.js';
 

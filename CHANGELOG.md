@@ -16,6 +16,16 @@
   esbuild and no `cargo` step (#615, refs #442). `docs/browser-bundle.md`
   records the command.
 
+- The browser file system reports a real SHA-256 fingerprint (the shared
+  `editorFileFingerprintFromText`) with the content byte count instead of an
+  eight-character FNV hash labelled SHA-256 (#503); a path that names a
+  populated virtual directory loads as a directory, not a missing file (#509);
+  and `resolve` lets the right-most absolute path win while `join` keeps its
+  semantics (#522). The POSIX path helpers moved to `src/ports/posix-path.ts`
+  and the browser composition to `src/web/web-workspace-deps.ts`, so `app`,
+  `ui`, `domain` and `ports` no longer import the web adapter; a dependency
+  check in `tests/web-adapters.spec.mjs` rejects any such import (#502).
+
 - The browser Echo host follows the canonical window and basis contract
   (#500, #519, #520, #501). Window lines are zero-based buffer-relative indices
   with absolute byte offsets, not display-derived one-based rows, with native's

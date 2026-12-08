@@ -1,5 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createWebFileSystem } from '../dist/adapters/web/web-filesystem.js';
 import { createWebEchoHost } from '../dist/adapters/web/web-echo-host.js';
 
@@ -54,6 +58,64 @@ describe('web adapters', () => {
     assert.equal(observed.kind, 'observed');
     assert.equal(observed.text, 'type Post {}');
     assert.equal(changes.length, 1);
+  });
+
+  describe('web file system contract', () => {
+    const files = {
+      '/workspace/src/a.txt': { content: 'h\u00e9llo\n' },
+      '/workspace/b.txt': { content: 'b' },
+    };
+
+    it('reports a SHA-256 fingerprint of the content with its byte count (#503)', () => {
+      const fs = createWebFileSystem(files);
+      const loaded = fs.editorFile.loadEditorFile('/workspace/src/a.txt');
+      assert.equal(loaded.kind, 'file');
+      assert.equal(loaded.fingerprint.algorithm, 'sha256');
+      assert.equal(loaded.fingerprint.digest, createHash('sha256').update('h\u00e9llo\n', 'utf8').digest('hex'));
+      assert.equal(loaded.fingerprint.byteLength, 7);
+      const abc = createWebFileSystem({ '/x': { content: 'abc' } }).editorFile.loadEditorFile('/x');
+      assert.equal(abc.fingerprint.digest, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    });
+
+    it('reports a populated virtual directory distinctly from a missing file (#509)', () => {
+      const fs = createWebFileSystem(files);
+      assert.equal(fs.editorFile.loadEditorFile('/workspace/src').kind, 'directory');
+      assert.equal(fs.editorFile.loadEditorFile('/workspace/src/').kind, 'directory');
+      assert.equal(fs.editorFile.loadEditorFile('/workspace/nope').kind, 'missing');
+      assert.equal(fs.editorFile.loadEditorFile('/workspace/b.txt').kind, 'file');
+    });
+
+    it('resolves an absolute path independently of the working directory but keeps join semantics (#522)', () => {
+      const { fileSystem } = createWebFileSystem(files);
+      assert.equal(fileSystem.resolve('/workspace/src', 'a.txt'), '/workspace/src/a.txt');
+      assert.equal(fileSystem.resolve('/workspace/src', '/workspace/b.txt'), '/workspace/b.txt');
+      assert.equal(fileSystem.resolve('/workspace/src', '../b.txt'), '/workspace/b.txt');
+      assert.equal(fileSystem.join('/workspace/src', '/workspace/b.txt'), '/workspace/src/workspace/b.txt');
+    });
+  });
+
+  describe('dependency direction (#502)', () => {
+    function sources(dir) {
+      return readdirSync(dir).flatMap((name) => {
+        const full = join(dir, name);
+        if (statSync(full).isDirectory()) return sources(full);
+        return full.endsWith('.ts') ? [full] : [];
+      });
+    }
+
+    it('keeps app, ui, domain and ports from importing the web adapter or the browser mount', () => {
+      const root = process.env.JIM_SRC_ROOT ?? fileURLToPath(new URL('../src', import.meta.url));
+      const offenders = [];
+      for (const layer of ['app', 'ui', 'domain', 'ports']) {
+        for (const file of sources(join(root, layer))) {
+          const text = readFileSync(file, 'utf8');
+          for (const match of text.matchAll(/from\s+'([^']*)'/g)) {
+            if (/(^|\/)adapters\/web\//.test(match[1]) || /(^|\/)web\//.test(match[1])) offenders.push(`${file}: ${match[1]}`);
+          }
+        }
+      }
+      assert.deepEqual(offenders, []);
+    });
   });
 
   describe('web Echo host window, boundary and basis contract', () => {
