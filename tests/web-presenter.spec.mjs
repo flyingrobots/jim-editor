@@ -1,6 +1,6 @@
-import { describe, it } from 'node:test';
+import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawSurfaceCell, CELL_W, CELL_H } from '../dist/web/canvas-presenter.js';
+import { renderSurfaceToCanvas, drawSurfaceCell, cellMetrics, cellRect, backingSize, fitGrid, paintRowBackgrounds, FONT_STACK } from '../dist/web/canvas-presenter.js';
 import { mountJimBrowser } from '../dist/web/mount-jim-browser.js';
 
 function recorder() {
@@ -41,7 +41,7 @@ describe('browser canvas presenter cells', () => {
     drawSurfaceCell(space.ctx, { char: ' ', fgRGB: [9, 9, 9], modifiers: ['underline'] }, 2, 1);
     assert.equal(space.calls.filter((c) => c[0] === 'text').length, 0);
     assert.deepEqual(space.calls.filter((c) => c[0] === 'rect'), [
-      ['rect', 2 * CELL_W, 1 * CELL_H + CELL_H - 2, CELL_W, 1],
+      ['rect', 2 * cellMetrics(1).cellWDev, 17 + 17 - 2, cellMetrics(1).cellWDev, 1],
     ]);
     const letter = recorder();
     drawSurfaceCell(letter.ctx, { char: 'x', modifiers: ['underline'] }, 0, 0);
@@ -98,8 +98,105 @@ function installFakeDom() {
     getBoundingClientRect: () => ({ width: 100, height: 100 }),
     replaceChildren() {},
   };
-  return { ctxCalls, observers, container, listeners };
+  return { ctxCalls, observers, container, listeners, canvas };
 }
+
+describe('whole-pixel cell metrics', () => {
+  for (const dpr of [1, 2, 1.5]) {
+    it(`snaps the cell to whole device pixels at dpr ${dpr}`, () => {
+      const m = cellMetrics(dpr);
+      assert.ok(Number.isInteger(m.cellWDev) && Number.isInteger(m.cellHDev));
+      assert.equal(m.cellW * dpr, m.cellWDev);
+      assert.equal(m.cellH * dpr, m.cellHDev);
+      const { width, height } = backingSize(100, 30, m);
+      assert.equal(width, 100 * m.cellWDev);
+      assert.equal(height, 30 * m.cellHDev);
+      assert.ok(Number.isInteger(width) && Number.isInteger(height));
+    });
+
+    it(`leaves no gap or overlap between adjacent cells at dpr ${dpr}`, () => {
+      const m = cellMetrics(dpr);
+      for (let col = 0; col < 200; col += 1) {
+        const a = cellRect(col, 3, m);
+        const b = cellRect(col + 1, 3, m);
+        assert.ok(Number.isInteger(a.x) && Number.isInteger(a.y));
+        assert.equal(a.x + a.w, b.x, `column ${col} meets column ${col + 1}`);
+        const below = cellRect(col, 4, m);
+        assert.equal(a.y + a.h, below.y);
+      }
+      assert.deepEqual(cellRect(5, 0, m, 4), { x: 5 * m.cellWDev, y: 0, w: 4 * m.cellWDev, h: m.cellHDev });
+    });
+
+    it(`fits no more columns than the viewport holds at dpr ${dpr}`, () => {
+      const m = cellMetrics(dpr);
+      for (const css of [1000, 1279, 1440, 1536]) {
+        const { columns } = fitGrid(css, 700, m);
+        assert.ok(columns * m.cellWDev <= Math.round(css * dpr));
+        assert.ok((columns + 1) * m.cellWDev > Math.round(css * dpr) - 0.5);
+        const { width } = backingSize(columns, 10, m, css, 700);
+        assert.equal(width, Math.round(css * dpr), 'the canvas fills the viewport exactly');
+      }
+    });
+  }
+
+  it('merges equal row backgrounds into one rectangle', () => {
+    const calls = [];
+    const ctx = { set fillStyle(v) { calls.push(['style', v]); }, fillRect: (...a) => calls.push(['rect', ...a]) };
+    const cells = ['#fff', '#fff', '#fff', '#000', undefined, '#fff'].map((bg) => ({ char: ' ', bg }));
+    const surface = { width: cells.length, get: (c) => cells[c] };
+    const m = cellMetrics(2);
+    paintRowBackgrounds(ctx, surface, 0, m);
+    assert.deepEqual(calls.filter((c) => c[0] === 'rect'), [
+      ['rect', 0, 0, 3 * m.cellWDev, m.cellHDev],
+      ['rect', 3 * m.cellWDev, 0, m.cellWDev, m.cellHDev],
+      ['rect', 5 * m.cellWDev, 0, m.cellWDev, m.cellHDev],
+    ]);
+  });
+
+  it('uses an explicit monospace font stack', () => {
+    assert.match(FONT_STACK, /Menlo/);
+    assert.match(FONT_STACK, /monospace$/);
+  });
+});
+
+describe('canvas sizing against the viewport', () => {
+  function fakeCanvas(hostW, hostH) {
+    return {
+      style: {},
+      width: 0,
+      height: 0,
+      parentElement: { clientWidth: hostW, clientHeight: hostH },
+      getContext: () => ({ setTransform() {}, fillRect() {}, fillText() {} }),
+    };
+  }
+  const surface = { width: 40, height: 16, get: () => ({ char: ' ' }) };
+
+  let savedWindow;
+  beforeEach(() => {
+    savedWindow = globalThis.window;
+  });
+  afterEach(() => {
+    globalThis.window = savedWindow;
+  });
+
+  it('fills a large viewport 1:1 in device pixels', () => {
+    globalThis.window = { devicePixelRatio: 2 };
+    const canvas = fakeCanvas(1000, 700);
+    renderSurfaceToCanvas(surface, canvas);
+    assert.deepEqual([canvas.width, canvas.height], [2000, 1400]);
+    assert.deepEqual([canvas.style.width, canvas.style.height], ['1000px', '700px']);
+  });
+
+  it('gives an oversized minimum grid its own CSS box instead of scaling it', () => {
+    globalThis.window = { devicePixelRatio: 2 };
+    const canvas = fakeCanvas(300, 200);
+    renderSurfaceToCanvas(surface, canvas);
+    const m = cellMetrics(2);
+    assert.equal(canvas.width, 40 * m.cellWDev);
+    assert.equal(canvas.style.width, `${canvas.width / 2}px`);
+    assert.equal(canvas.style.height, `${canvas.height / 2}px`);
+  });
+});
 
 describe('browser mount layout and painting', () => {
   it('sizes from layout dimensions, follows resizes, and stop releases observation', async () => {
@@ -118,12 +215,65 @@ describe('browser mount layout and painting', () => {
     assert.ok(dom.ctxCalls.fills > before, 'a changed layout repaints');
     const afterResize = dom.ctxCalls.fills;
     observer.cb();
-    assert.equal(dom.ctxCalls.fills, afterResize, 'an unchanged grid is left alone');
+    assert.ok(dom.ctxCalls.fills > afterResize, 'a same-grid resize still repaints at the new box');
+    const afterRepaint = dom.ctxCalls.fills;
     handle.stop();
     assert.deepEqual(observer.observing, []);
     dom.container.clientWidth = 400;
     observer.cb();
-    assert.equal(dom.ctxCalls.fills, afterResize, 'no updates after stop');
+    assert.equal(dom.ctxCalls.fills, afterRepaint, 'no updates after stop');
+  });
+
+  it('repaints at the new scale when the device-pixel ratio changes but the grid does not', async () => {
+    const dom = installFakeDom();
+    const queries = [];
+    globalThis.window.matchMedia = (q) => {
+      const entry = { q, listeners: new Set() };
+      queries.push(entry);
+      return {
+        addEventListener: (_t, f) => entry.listeners.add(f),
+        removeEventListener: (_t, f) => entry.listeners.delete(f),
+      };
+    };
+    const handle = mountJimBrowser(dom.container, {
+      files: { '/workspace/a.txt': { content: 'hi' } },
+      initialFile: '/workspace/a.txt',
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(queries.length, 1);
+    assert.match(queries[0].q, /resolution: 1dppx/);
+    const before = dom.ctxCalls.fills;
+    for (const f of [...queries[0].listeners]) f();
+    assert.ok(dom.ctxCalls.fills > before, 'a dpr change repaints even when the grid is unchanged');
+    assert.equal(queries[0].listeners.size, 0, 'the spent query is released');
+    assert.equal(queries.length, 2, 'a fresh query watches the current ratio');
+    handle.stop();
+    assert.equal(queries[1].listeners.size, 0, 'stop releases the watch');
+  });
+
+  it('keeps one grid record across the resize and dpr watchers', async () => {
+    const dom = installFakeDom();
+    const queries = [];
+    globalThis.window.matchMedia = () => {
+      const listeners = new Set();
+      queries.push(listeners);
+      return { addEventListener: (_t, f) => listeners.add(f), removeEventListener: (_t, f) => listeners.delete(f) };
+    };
+    const handle = mountJimBrowser(dom.container, {
+      files: { '/workspace/a.txt': { content: 'hi' } },
+      initialFile: '/workspace/a.txt',
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    const [observer] = dom.observers;
+    // The dpr watcher sees a new grid first, then the box returns to the original size.
+    dom.container.clientWidth = 1680;
+    for (const f of [...queries[0]]) f();
+    dom.container.clientWidth = 840;
+    const before = dom.ctxCalls.fills;
+    observer.cb();
+    assert.ok(dom.ctxCalls.fills > before, 'the observer compares against the grid the dpr watcher recorded');
+    assert.equal(dom.canvas.width, 93 * cellMetrics(1).cellWDev, 'the model followed the box back to the original grid');
+    handle.stop();
   });
 
   it('leaves the canvas alone when an update does not change the model', async () => {
