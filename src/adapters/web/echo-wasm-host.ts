@@ -271,6 +271,15 @@ function createInspector(session: EchoSession): EchoInspector {
   };
 }
 
+/** Echo's export throws for a closed handle or oversized text; surface that as an obstruction, never an exception. */
+function guarded<T>(run: () => T | EchoTextHostObstructed): T | EchoTextHostObstructed {
+  try {
+    return run();
+  } catch (error) {
+    return obstructed(REFUSAL_CODES[EchoEditRefusalKinds.Echo], error instanceof Error ? error.message : String(error));
+  }
+}
+
 export function createEchoWasmHost(
   api: EchoEditApi,
   onBufferChanged?: (projectionPath: string | null, text: string) => void,
@@ -285,10 +294,10 @@ export function createEchoWasmHost(
     nextSeq: 0,
   };
   const port: EchoTextContractHostPort = {
-    openBuffer: async (request) => openBuffer(session, request),
-    replaceRange: async (request) => replaceRange(session, request),
+    openBuffer: async (request) => guarded(() => openBuffer(session, request)),
+    replaceRange: async (request) => guarded(() => replaceRange(session, request)),
     declareCheckpoint: async (request) => declareCheckpoint(session, request),
-    observeWindow: async (request) => observeWindow(session, request),
+    observeWindow: async (request) => guarded(() => observeWindow(session, request)),
   };
   return { port, inspector: createInspector(session) };
 }

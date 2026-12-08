@@ -114,4 +114,36 @@ describe('Echo wasm host', () => {
     assert.equal(snap.history[0].receipt.commitId, 'c1');
     assert.equal(snap.basis.worldlineTick, 1);
   });
+
+  it('leaves the text unchanged after a stale refusal and still accepts the next edit', async () => {
+    const echo = fakeEcho();
+    const { port, inspector, opened } = await open(echo);
+    await port.replaceRange({ bufferId: opened.bufferId, startByte: 0, endByte: 1, insertText: 'J' });
+    await inspector.probeStaleBasis();
+    const head = (await inspector.snapshot()).basis;
+    const view = await port.observeWindow({ bufferId: opened.bufferId, basisHeadId: `${head.digest}@${head.worldlineTick}`, startByte: 0, endByte: 11, maxBytes: 100 });
+    assert.equal(view.text, 'Jello\nworld');
+    const next = await port.replaceRange({ bufferId: opened.bufferId, startByte: 1, endByte: 2, insertText: 'E' });
+    assert.equal(next.kind, 'applied');
+  });
+
+  it('maps too_large and echo refusals to obstructions', async () => {
+    for (const [kind, code] of [['too_large', 'too-large'], ['echo', 'echo-refused']]) {
+      const echo = fakeEcho();
+      echo.api.edit_propose = () => ({ ok: false, refusal: { kind, message: kind } });
+      const { port, opened } = await open(echo);
+      const out = await port.replaceRange({ bufferId: opened.bufferId, startByte: 0, endByte: 1, insertText: 'x' });
+      assert.equal(out.kind, 'obstructed');
+      assert.equal(out.code, code);
+    }
+  });
+
+  it('turns a throw from Echo into an obstruction, not an exception', async () => {
+    const echo = fakeEcho();
+    const { port, opened } = await open(echo);
+    echo.api.edit_read = () => { throw new Error('closed handle'); };
+    const out = await port.observeWindow({ bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 1, maxBytes: 1 });
+    assert.equal(out.kind, 'obstructed');
+    assert.equal(out.code, 'echo-refused');
+  });
 });
