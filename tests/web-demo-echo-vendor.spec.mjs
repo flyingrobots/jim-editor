@@ -34,7 +34,7 @@ describe('vendored Echo wasm', () => {
   });
 
   it('contains no absolute host path in any vendored file', () => {
-    const paths = /(\/Users\/|\/home\/|\/runner\/|\/private\/(?:tmp|var|etc)\/|\/root\/|\/\.cargo\/|\/\.rustup\/|[A-Za-z]:\\\\)/;
+    const paths = /(\/Users\/|\/home\/|\/runner\/|\/private\/(?:tmp|var|etc)\/|\/root\/|\/\.cargo\/|\/\.rustup\/|\b[A-Za-z]:\\{1,2}[A-Za-z0-9_.-]{2,}\\{1,2}[A-Za-z0-9_.-]{2,})/;
     for (const file of manifest.files) {
       const text = readFileSync(new URL(file.path, dir)).toString('latin1');
       assert.equal(paths.test(text), false, `${file.path} holds an absolute path`);
