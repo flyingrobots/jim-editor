@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawSurfaceCell, CELL_W, CELL_H } from '../dist/web/canvas-presenter.js';
+import { drawSurfaceCell, cellMetrics, cellRect, backingSize, fitGrid, paintRowBackgrounds, FONT_STACK } from '../dist/web/canvas-presenter.js';
 import { mountJimBrowser } from '../dist/web/mount-jim-browser.js';
 
 function recorder() {
@@ -41,7 +41,7 @@ describe('browser canvas presenter cells', () => {
     drawSurfaceCell(space.ctx, { char: ' ', fgRGB: [9, 9, 9], modifiers: ['underline'] }, 2, 1);
     assert.equal(space.calls.filter((c) => c[0] === 'text').length, 0);
     assert.deepEqual(space.calls.filter((c) => c[0] === 'rect'), [
-      ['rect', 2 * CELL_W, 1 * CELL_H + CELL_H - 2, CELL_W, 1],
+      ['rect', 16, 17 + 17 - 2, 8, 1],
     ]);
     const letter = recorder();
     drawSurfaceCell(letter.ctx, { char: 'x', modifiers: ['underline'] }, 0, 0);
@@ -100,6 +100,64 @@ function installFakeDom() {
   };
   return { ctxCalls, observers, container, listeners };
 }
+
+describe('whole-pixel cell metrics', () => {
+  for (const dpr of [1, 2, 1.5]) {
+    it(`snaps the cell to whole device pixels at dpr ${dpr}`, () => {
+      const m = cellMetrics(dpr);
+      assert.ok(Number.isInteger(m.cellWDev) && Number.isInteger(m.cellHDev));
+      assert.equal(m.cellW * dpr, m.cellWDev);
+      assert.equal(m.cellH * dpr, m.cellHDev);
+      const { width, height } = backingSize(100, 30, m);
+      assert.equal(width, 100 * m.cellWDev);
+      assert.equal(height, 30 * m.cellHDev);
+      assert.ok(Number.isInteger(width) && Number.isInteger(height));
+    });
+
+    it(`leaves no gap or overlap between adjacent cells at dpr ${dpr}`, () => {
+      const m = cellMetrics(dpr);
+      for (let col = 0; col < 200; col += 1) {
+        const a = cellRect(col, 3, m);
+        const b = cellRect(col + 1, 3, m);
+        assert.ok(Number.isInteger(a.x) && Number.isInteger(a.y));
+        assert.equal(a.x + a.w, b.x, `column ${col} meets column ${col + 1}`);
+        const below = cellRect(col, 4, m);
+        assert.equal(a.y + a.h, below.y);
+      }
+      assert.deepEqual(cellRect(5, 0, m, 4), { x: 5 * m.cellWDev, y: 0, w: 4 * m.cellWDev, h: m.cellHDev });
+    });
+
+    it(`fits no more columns than the viewport holds at dpr ${dpr}`, () => {
+      const m = cellMetrics(dpr);
+      for (const css of [1000, 1279, 1440, 1536]) {
+        const { columns } = fitGrid(css, 700, m);
+        assert.ok(columns * m.cellWDev <= Math.round(css * dpr));
+        assert.ok((columns + 1) * m.cellWDev > Math.round(css * dpr) - 0.5);
+        const { width } = backingSize(columns, 10, m, css, 700);
+        assert.equal(width, Math.round(css * dpr), 'the canvas fills the viewport exactly');
+      }
+    });
+  }
+
+  it('merges equal row backgrounds into one rectangle', () => {
+    const calls = [];
+    const ctx = { set fillStyle(v) { calls.push(['style', v]); }, fillRect: (...a) => calls.push(['rect', ...a]) };
+    const cells = ['#fff', '#fff', '#fff', '#000', undefined, '#fff'].map((bg) => ({ char: ' ', bg }));
+    const surface = { width: cells.length, get: (c) => cells[c] };
+    const m = cellMetrics(2);
+    paintRowBackgrounds(ctx, surface, 0, m);
+    assert.deepEqual(calls.filter((c) => c[0] === 'rect'), [
+      ['rect', 0, 0, 3 * m.cellWDev, m.cellHDev],
+      ['rect', 3 * m.cellWDev, 0, m.cellWDev, m.cellHDev],
+      ['rect', 5 * m.cellWDev, 0, m.cellWDev, m.cellHDev],
+    ]);
+  });
+
+  it('uses an explicit monospace font stack', () => {
+    assert.match(FONT_STACK, /Menlo/);
+    assert.match(FONT_STACK, /monospace$/);
+  });
+});
 
 describe('browser mount layout and painting', () => {
   it('sizes from layout dimensions, follows resizes, and stop releases observation', async () => {
