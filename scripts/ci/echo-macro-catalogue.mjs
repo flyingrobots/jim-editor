@@ -19,8 +19,11 @@ function imports(text, krate, name) {
  * imports it from that crate (`use krate::...name` or a glob). A `generated`
  * macro matches when the text invokes the entry's macro; a `helpers`
  * attribute when the text names one of the entry's derives or attributes.
+ * `inertGlobRoot(root, name)` says a glob from `root` cannot bring in a helper-named
+ * attribute macro: the catalogued crate, or a workspace crate that is not a
+ * proc-macro crate (only a proc-macro crate exports an attribute macro).
  */
-export function catalogueResolver(catalogue, lock) {
+export function catalogueResolver(catalogue, lock, inertGlobRoot = () => false) {
   const packages = new Map();
   for (const block of lock.split(/\n\[\[package\]\]\n/).slice(1)) {
     const name = /^name = "([^"]+)"/m.exec(block)?.[1];
@@ -60,9 +63,108 @@ export function catalogueResolver(catalogue, lock) {
     // A helper is inert only beside its owning derive, and only when no
     // `use` brings in another item of that name.
     return kind === 'attribute' && (entry.helpers ?? []).includes(name)
-      && !new RegExp(`\\buse\\s[^;]*\\b${name}\\b`).test(text)
+      && !mayBind(text, name, (root) => root === krate || inertGlobRoot(root, name))
       && (entry.derives ?? []).some((owner) => new RegExp(`\\bderive\\s*\\([^)]*\\b${owner}\\b`).test(text));
   });
+}
+
+const USE_TOKEN = /\s*(::|\{|\}|,|\*|(?:r#)?[A-Za-z_][A-Za-z0-9_]*)/y;
+// Glob roots that bring in no foreign item named like a helper: the standard
+// library, and this crate's own modules (a `pub use` that re-exports another
+// crate's item into them is the resolver's `tainted` check).
+const INERT_GLOB_ROOTS = ['std', 'core', 'alloc', 'crate', 'self', 'super'];
+
+/**
+ * Parses the `use` tree `tree` (the text between `use` and `;`) into the names
+ * it binds and the roots it globs. A path segment that is only traversed binds
+ * nothing: `serde` in `use serde::{A, B};` is the crate, not a name in scope.
+ * A leaf binds itself or its `as` alias, `self` in a group binds the group's
+ * parent segment, and a glob is reported by its root. Returns null when the
+ * tree is not one this reads (a metavariable, a stray token), which callers
+ * must treat as binding anything.
+ */
+function useBindings(tree) {
+  USE_TOKEN.lastIndex = 0;
+  let token = null;
+  let end = 0;
+  const advance = () => {
+    USE_TOKEN.lastIndex = end;
+    const match = USE_TOKEN.exec(tree);
+    token = match === null ? null : match[1];
+    if (match !== null) end = USE_TOKEN.lastIndex;
+  };
+  const isName = (value) => value !== null && /^(?:r#)?[A-Za-z_][A-Za-z0-9_]*$/.test(value);
+  const names = new Set();
+  const globs = [];
+  // One subtree below `parent`: a path ending in a leaf, a glob or a group.
+  const parse = (parent, root) => {
+    const segments = [];
+    if (token === '::') advance();
+    for (;;) {
+      if (token === '{') {
+        advance();
+        const owner = segments.length > 0 ? segments[segments.length - 1] : parent;
+        while (token !== '}') {
+          if (!parse(owner, root ?? segments[0])) return false;
+          if (token === ',') advance();
+          else if (token !== '}') return false;
+        }
+        advance();
+        return true;
+      }
+      if (token === '*') { globs.push(root ?? segments[0] ?? parent ?? '*'); advance(); return true; }
+      if (!isName(token) || token === 'as') return false;
+      segments.push(token);
+      advance();
+      if (token === '::') { advance(); continue; }
+      let bound = segments[segments.length - 1];
+      if (bound === 'self') bound = segments.length > 1 ? segments[segments.length - 2] : parent;
+      if (token === 'as') {
+        advance();
+        if (!isName(token) && token !== '_') return false;
+        bound = token;
+        advance();
+      }
+      if (bound === undefined) return false;
+      if (bound !== '_') names.add(bound.replace(/^r#/, ''));
+      return true;
+    }
+  };
+  advance();
+  if (!parse(undefined, undefined) || token !== null || /\S/.test(tree.slice(end))) return null;
+  return { names, globs };
+}
+
+/**
+ * True when `text` may bind `name` in item scope by something other than the
+ * crate itself: a `use` item that binds it (or cannot be read, or globs
+ * from a root that is not the standard library, a local module or an `inertRoot`), an
+ * `extern crate .. as name`, or a module named `name`. Traversing `name` as a
+ * path (`use serde::Serialize;`) binds nothing. Errs towards true.
+ */
+function mayBind(text, name, inertRoot) {
+  if (new RegExp(`\\bextern\\s+crate\\b[^;]*\\bas\\s+${name}\\b|\\bmod\\s+${name}\\b`).test(text)) return true;
+  for (const [, tree] of text.matchAll(/\buse\b([^;]*);/g)) {
+    const parsed = useBindings(tree);
+    if (parsed === null || parsed.names.has(name)) return true;
+    if (parsed.globs.some((root) => !INERT_GLOB_ROOTS.includes(root) && !inertRoot(root))) return true;
+  }
+  return /\buse\b(?![^;]*;)/.test(text);
+}
+
+/**
+ * True when a `pub use` item in `text` may re-export an item called `name`:
+ * it binds the name, is unreadable, or globs from anything but the standard
+ * library or this crate's own scope. Explicit other names re-export nothing
+ * called `name`.
+ */
+export function mayReexport(text, name) {
+  for (const [, tree] of text.matchAll(/\bpub(?:\s*\([^)]*\))?\s+use\b([^;]*);/g)) {
+    const parsed = useBindings(tree);
+    if (parsed === null || parsed.names.has(name)) return true;
+    if (parsed.globs.some((root) => !INERT_GLOB_ROOTS.includes(root))) return true;
+  }
+  return false;
 }
 
 /**
