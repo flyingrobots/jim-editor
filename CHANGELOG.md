@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The browser highlights Rust (#636). A web `SourceHighlighter` parses with
+  `web-tree-sitter` and the Rust grammar from `tree-sitter-wasms`, loaded on
+  the first Rust highlight so the page paints plain text first; if the parser
+  cannot load, the file stays plain text with a notice. Native and web read one
+  class-to-role table (`src/adapters/syntax-class-roles.ts`). The two
+  WebAssembly files ship in the Pages site under `wasm/`, pinned by SHA-256 in
+  `web-demo/highlight-wasm.json`, and `npm run build:site` refuses a file that
+  does not match.
+
 - A Pages workflow builds the demo site and deploys it to
   `flyingrobots.github.io/jim-editor` (#617). Only its deploy job gets
   `pages: write` and `id-token: write`; a new spec holds every workflow to the

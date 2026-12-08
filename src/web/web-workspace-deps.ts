@@ -19,6 +19,7 @@ import {
 import { BijouI18nAdapter } from '../adapters/bijou-i18n-adapter.js';
 import { resolveInitialJeditTheme } from '../ui/jedit-themes.js';
 import type { createWorkspaceRuntime } from '../app/workspace/runtime.js';
+import { createWebRustHighlighter, type WebRustHighlighterAssets } from '../adapters/web/web-rust-highlighter.js';
 import { createWebEchoHost } from '../adapters/web/web-echo-host.js';
 import type { WebFileSystemBundle } from '../adapters/web/web-filesystem.js';
 import type { EchoReceiptLoggedHost } from '../adapters/echo-receipt-log-host.js';
@@ -39,6 +40,8 @@ export interface WebWorkspaceDependenciesOptions {
    */
   readonly echoAuthority?: EchoReceiptLoggedHost;
   readonly linkOpener?: PlatformLinkOpenerPort;
+  /** Where the Rust parser's WebAssembly lives. Defaults to `./wasm/` beside the page. */
+  readonly highlighterAssets?: WebRustHighlighterAssets;
 }
 
 function createWebFooterPreferences(): FooterPreferencesPort {
@@ -152,10 +155,9 @@ export function createWebWorkspaceDependencies(
   const nowMs = () => Date.now();
   const footerPreferences = createWebFooterPreferences();
   const { graftDiagnostics, graftSession } = createWebGraftAdapters();
-  const highlighter: SourceHighlighter & PreviewHighlighter = {
-    highlight: async (input) => ({ path: input.path, partial: false, spans: [] }),
-    highlightPreview: async (input) => ({ path: input.path, partial: false, spans: [] }),
-  };
+  const highlighter: SourceHighlighter & PreviewHighlighter = createWebRustHighlighter(
+    options.highlighterAssets === undefined ? {} : { assets: options.highlighterAssets },
+  );
   return {
     footerPreferences,
     jimSettings: createWebJimSettings(),

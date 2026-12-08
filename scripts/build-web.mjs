@@ -29,6 +29,8 @@ await build({
   bundle: true,
   format: 'esm',
   platform: 'browser',
+  // web-tree-sitter requires these only under Node, never in a browser.
+  external: ['fs', 'path'],
   outfile,
   logLevel: 'warning',
 });
