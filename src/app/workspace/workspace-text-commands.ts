@@ -249,41 +249,47 @@ function openAnchoredBuffer(request: WorkspaceTextOpenCommandRequest, basis: Wor
   });
 }
 
+async function appliedEdit(
+  request: WorkspaceTextEditCommandRequest,
+  admitted: Extract<Awaited<ReturnType<typeof applyWorkspaceTextEdit>>, { kind: 'applied' }>['result'],
+  reading: Parameters<typeof readingCache>[1],
+): Promise<WorkspaceTextEditResult> {
+  return {
+    kind: WorkspaceTextResultKinds.Applied,
+    filePath: request.filePath,
+    bufferId: request.bufferId,
+    receiptId: admitted.receiptId,
+    causalTransition: admitted.causalTransition,
+    lineChanges: await observeWorkspaceCausalLineChanges(request, admitted.textBasis.basisHeadId),
+    cache: readingCache(request.bufferId, reading),
+    cursorAfter: request.cursorAfter,
+  };
+}
+
 async function editWorkspaceText(
   request: WorkspaceTextEditCommandRequest,
 ): Promise<WorkspaceTextEditResult> {
+  let admittedTextBasis: TextWindowBasis | undefined;
   try {
     const edited = await applyWorkspaceTextEdit(request);
     if (edited.kind === ProductionTextSessionOutcomeKinds.Obstructed) {
       return obstructedEdit(request.filePath, edited.obstruction.issue);
     }
+    admittedTextBasis = edited.result.textBasis;
     const observed = await request.productionTextSession.observeWindow({
       bufferId: request.bufferId, ...edited.result.textBasis,
       aperture: request.aperture,
       atMs: request.atMs,
     });
     if (observed.kind === ProductionTextSessionOutcomeKinds.Obstructed) {
-      return obstructedEdit(request.filePath, observed.obstruction.issue);
+      return obstructedEdit(request.filePath, observed.obstruction.issue, admittedTextBasis);
     }
-    const cache = readingCache(request.bufferId, observed.observed.value);
-    const lineChanges = await observeWorkspaceCausalLineChanges(
-      request,
-      edited.result.textBasis.basisHeadId,
-    );
-    return {
-      kind: WorkspaceTextResultKinds.Applied,
-      filePath: request.filePath,
-      bufferId: request.bufferId,
-      receiptId: edited.result.receiptId,
-      causalTransition: edited.result.causalTransition,
-      lineChanges,
-      cache,
-      cursorAfter: request.cursorAfter,
-    };
+    return await appliedEdit(request, edited.result, observed.observed.value);
   } catch (cause) {
     return obstructedEdit(
       request.filePath,
       runtimeIssue(`${EDIT_FAILURE_PREFIX}: ${cause instanceof Error ? cause.message : String(cause)}`, request.atMs),
+      admittedTextBasis,
     );
   }
 }
@@ -416,11 +422,16 @@ function obstructedOpen(filePath: string, issue: RuntimeIssue): WorkspaceTextOpe
   };
 }
 
-function obstructedEdit(filePath: string, issue: RuntimeIssue): WorkspaceTextEditResult {
+function obstructedEdit(
+  filePath: string,
+  issue: RuntimeIssue,
+  admittedTextBasis?: TextWindowBasis,
+): WorkspaceTextEditResult {
   return {
     kind: WorkspaceTextResultKinds.Obstructed,
     filePath,
     issue,
+    ...(admittedTextBasis == null ? {} : { admittedTextBasis }),
   };
 }
 
