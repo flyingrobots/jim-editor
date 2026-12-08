@@ -131,13 +131,22 @@ describe('whole-pixel cell metrics', () => {
       const m = cellMetrics(dpr);
       for (const css of [1000, 1279, 1440, 1536]) {
         const { columns } = fitGrid(css, 700, m);
-        assert.ok(columns * m.cellWDev <= Math.round(css * dpr));
+        assert.ok(columns * m.cellWDev <= Math.floor(css * dpr));
         assert.ok((columns + 1) * m.cellWDev > Math.round(css * dpr) - 0.5);
         const { width } = backingSize(columns, 10, m, css, 700);
-        assert.equal(width, Math.round(css * dpr), 'the canvas fills the viewport exactly');
+        assert.equal(width, Math.floor(css * dpr), 'the canvas fills the viewport without exceeding it');
       }
     });
   }
+
+  it('never exceeds the viewport at dpr 1.5 and 1003 CSS px', () => {
+    const m = cellMetrics(1.5);
+    const { columns, rows } = fitGrid(1003, 611, m);
+    const { width, height } = backingSize(columns, rows, m, 1003, 611);
+    assert.ok(width <= 1003 * 1.5, `width ${width} exceeds 1504.5`);
+    assert.ok(height <= 611 * 1.5, `height ${height} exceeds 916.5`);
+    assert.deepEqual([width, height], [1504, 916]);
+  });
 
   it('merges equal row backgrounds into one rectangle', () => {
     const calls = [];
