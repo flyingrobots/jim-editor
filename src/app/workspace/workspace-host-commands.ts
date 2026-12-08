@@ -46,7 +46,6 @@ const KEYS = Object.freeze({
   ReceiptsEmpty: 'hostCommand.receipts_empty',
   ReceiptsApplied: 'hostCommand.receipts_applied',
   ReceiptsRefused: 'hostCommand.receipts_refused',
-  ReceiptsFull: 'hostCommand.receipts_full',
   IssuerEcho: 'hostCommand.issuer_echo',
   IssuerHost: 'hostCommand.issuer_host',
   ReceiptsEarlier: 'hostCommand.receipts_earlier',

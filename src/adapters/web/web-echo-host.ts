@@ -85,7 +85,7 @@ function reopenOutcome(state: WebBufferState, request: EchoTextHostOpenRequest):
   if (state.projectionPath !== request.projectionPath) {
     return {
       kind: EchoTextHostOutcomeKinds.Obstructed,
-    issuer: EchoRefusalIssuers.Host,
+      issuer: EchoRefusalIssuers.Host,
       code: INVALID_REQUEST_CODE,
       message: `${request.bufferKey} was imported from another projection path`,
     };
@@ -138,7 +138,7 @@ async function handleReplaceRange(
   if (!isCharBoundary(bytes, start) || !isCharBoundary(bytes, end)) {
     return {
       kind: EchoTextHostOutcomeKinds.Obstructed,
-    issuer: EchoRefusalIssuers.Host,
+      issuer: EchoRefusalIssuers.Host,
       code: 'invalid-request',
       message: `Edit range ${start}..${end} splits a UTF-8 character`,
     } as const;
