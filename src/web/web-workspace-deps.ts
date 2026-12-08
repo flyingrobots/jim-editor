@@ -1,26 +1,26 @@
-import { LeaderKey } from '../../domain/leader-key.js';
-import { FILEPATH_STYLE, type FilepathStyle } from '../../ports/filepath-style.js';
-import { FOOTER_LAYOUT, type FooterLayout, type FooterPreferencesPort } from '../../ports/footer-preferences.js';
-import { GRAFT_DIAGNOSTIC_STATUS, type GraftDiagnosticsPort } from '../../ports/graft-diagnostics.js';
+import { LeaderKey } from '../domain/leader-key.js';
+import { FILEPATH_STYLE, type FilepathStyle } from '../ports/filepath-style.js';
+import { FOOTER_LAYOUT, type FooterLayout, type FooterPreferencesPort } from '../ports/footer-preferences.js';
+import { GRAFT_DIAGNOSTIC_STATUS, type GraftDiagnosticsPort } from '../ports/graft-diagnostics.js';
 import {
   GraftProjectionPostures,
   GraftProjectionSlotStates,
   GraftProjectionSources,
   type GraftSessionPort,
-} from '../../ports/graft-session.js';
-import type { PreviewHighlighter, SourceHighlighter } from '../../ports/source-highlighter.js';
-import { createWorkspaceProductionTextSession } from '../workspace-production-text-session.js';
+} from '../ports/graft-session.js';
+import type { PreviewHighlighter, SourceHighlighter } from '../ports/source-highlighter.js';
+import { createWorkspaceProductionTextSession } from '../adapters/workspace-production-text-session.js';
 import {
   createStartupFileDrawerAnimationCmd,
   createWorkspaceDrawerAnimationCmd,
   createWorkspaceNotificationTickCmd,
   createWorkspaceTimeTickCmd,
-} from '../workspace-animation-commands.js';
-import { BijouI18nAdapter } from '../bijou-i18n-adapter.js';
-import { resolveInitialJeditTheme } from '../../ui/jedit-themes.js';
-import type { createWorkspaceRuntime } from '../../app/workspace/runtime.js';
-import { createWebEchoHost } from './web-echo-host.js';
-import type { WebFileSystemBundle } from './web-filesystem.js';
+} from '../adapters/workspace-animation-commands.js';
+import { BijouI18nAdapter } from '../adapters/bijou-i18n-adapter.js';
+import { resolveInitialJeditTheme } from '../ui/jedit-themes.js';
+import type { createWorkspaceRuntime } from '../app/workspace/runtime.js';
+import { createWebEchoHost } from '../adapters/web/web-echo-host.js';
+import type { WebFileSystemBundle } from '../adapters/web/web-filesystem.js';
 
 export type WebWorkspaceRuntimeDependencies = Parameters<typeof createWorkspaceRuntime>[0];
 

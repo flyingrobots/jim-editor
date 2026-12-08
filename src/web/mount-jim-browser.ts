@@ -8,7 +8,7 @@ type WorkspaceRuntimeMsg = Parameters<ReturnType<typeof createWorkspaceRuntime>[
 type WebCmdCapabilities = Parameters<Cmd<WorkspaceRuntimeMsg>>[1];
 import { CELL_H, CELL_W, renderSurfaceToCanvas } from './canvas-presenter.js';
 import { createWebFileSystem, type WebStorageLike } from '../adapters/web/web-filesystem.js';
-import { createWebWorkspaceDependencies } from '../adapters/web/web-workspace-deps.js';
+import { createWebWorkspaceDependencies } from './web-workspace-deps.js';
 
 export interface MountJimBrowserOptions {
   readonly files: Readonly<Record<string, { readonly content: string; readonly readOnly?: boolean }>>;
