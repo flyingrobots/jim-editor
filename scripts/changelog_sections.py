@@ -43,7 +43,7 @@ MISSING, EMPTY, NONE, ENTRY, MALFORMED = "missing", "empty", "none", "entry", "m
 # PRs created before this instant keep their CHANGELOG.md edits (transition rule).
 # Set to the merge time (UTC) of the PR that introduced this check, in its final
 # commit before merging.
-EDIT_CUTOFF = "2026-12-08T03:00:17Z"
+EDIT_CUTOFF = "2026-12-08T03:32:40Z"
 RELEASE_BRANCH_PREFIX = "release/"
 LEDGER_SCHEMA = "jim-editor.changelog-entry/1"
 LEDGER_REF = "origin/changelog-ledger"

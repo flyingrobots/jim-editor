@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Assembles the static demo site into dist/site: the bundled demo entry,
-// the page, the preloaded Rust file and .nojekyll. Needs no cargo.
+// the page, the preloaded Rust file, the pinned Rust highlighter wasm and .nojekyll. Needs no cargo.
 import { build, version } from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { loadPinnedHighlightWasm } from './highlight-wasm.mjs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,9 +22,16 @@ await build({
   bundle: true,
   format: 'esm',
   platform: 'browser',
-  outfile: resolve(out, 'demo.js'),
+  // web-tree-sitter requires these only under Node, never in a browser.
+  external: ['fs', 'path'],
+  // Split, so the Rust parser is a separate chunk fetched on first highlight.
+  splitting: true,
+  outdir: out,
   logLevel: 'warning',
 });
 for (const file of ['index.html', 'welcome.rs']) copyFileSync(resolve(root, 'web-demo', file), resolve(out, file));
+const wasmOut = resolve(out, 'wasm');
+mkdirSync(wasmOut, { recursive: true });
+for (const { name, bytes } of loadPinnedHighlightWasm(root)) writeFileSync(resolve(wasmOut, name), bytes);
 writeFileSync(resolve(out, '.nojekyll'), '');
 console.log(`site written to ${out}`);

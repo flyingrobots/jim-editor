@@ -4,8 +4,8 @@ The Pages site is Jim itself. `web-demo/index.html` is a bare full-viewport
 canvas host and `src/web/demo.ts` mounts Jim's browser host in it. The page has
 no top bar, status bar, links, badge or focus frame of its own: everything on
 screen is drawn by Jim, so the native terminal and the page show the same
-features. `npm run build:site` assembles `dist/site` (the bundled entry, the
-page, `welcome.rs` and `.nojekyll`); it needs no `cargo`.
+features. `npm run build:site` assembles `dist/site` (the bundled entry and its lazy
+chunks, the page, `welcome.rs`, the pinned `wasm/` files and `.nojekyll`); it needs no `cargo`.
 
 ## What Jim shows, native and web
 
@@ -43,6 +43,19 @@ host it makes no claim about Echo, receipts, causal history or memory. A host
 behind `withEchoReceiptLog` (the native `jedit-echo-host` already, and the web
 Echo host once it lands) turns the badge to `Echo` and enables the receipt and
 probe commands.
+
+## Syntax highlighting
+
+The browser host highlights Rust through the same `SourceHighlighter` port the
+native editor uses. `src/adapters/web/web-rust-highlighter.ts` loads
+`web-tree-sitter` and the Rust grammar only when a `.rs` file is first
+highlighted, so the page draws plain text first and colours it once the parser
+is ready. A failed load leaves plain text and a notice; it never stops the
+editor. The classifier's classes map to roles through the table shared with the
+native Graft adapter (`src/adapters/syntax-class-roles.ts`). The two `.wasm`
+files are copied to `wasm/` in the site and pinned by SHA-256 in
+`web-demo/highlight-wasm.json`; `npm run build:site` fails if an installed
+package no longer matches.
 
 ## Theme
 
