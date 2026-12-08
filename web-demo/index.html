@@ -42,6 +42,11 @@
   .controls { display: flex; gap: 8px; margin-top: 12px; }
   button { font: inherit; padding: 6px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--foreground); cursor: pointer; }
   button:hover { background: var(--primary); color: var(--primary-foreground); }
+  #inspector { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; }
+  #inspector h2 { font-size: 15px; }
+  #inspector h3 { margin: 10px 0 4px; font-size: 13px; }
+  #inspector ul { margin: 0; padding-left: 18px; word-break: break-word; }
+  .muted { color: var(--muted-foreground); margin: 0; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -52,10 +57,13 @@
 </header>
 <main>
   <section>
-    <p class="preview-label" role="note">Preview: edits apply to a local preview buffer; Echo admission in the browser is in progress.</p>
+    <p class="preview-label" id="mode-label" role="note">Preview: edits apply to a local preview buffer; Echo admission in the browser is in progress.</p>
     <div id="editor" aria-label="Jim editor"></div>
   </section>
-  <aside aria-label="Modal editing tutorial"><div id="tutorial"></div></aside>
+  <aside aria-label="Modal editing tutorial">
+    <div id="tutorial"></div>
+    <section id="inspector" aria-label="Echo inspector" hidden></section>
+  </aside>
 </main>
 <footer>
   <a href="https://github.com/flyingrobots/jim-editor">Jim source</a>

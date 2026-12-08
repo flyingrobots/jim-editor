@@ -1,0 +1,17 @@
+{
+  "schema": "jim.vendored-echo-wasm/v1",
+  "echoRepository": "https://github.com/flyingrobots/echo",
+  "echoCommit": "ac418c45214dc1d54b3a19da2e7a03267f4e85c3",
+  "componentPromotionStatus": "current",
+  "feature": "trusted-edit-host",
+  "rustToolchain": "1.96.0",
+  "wasmBindgenCli": "0.2.106",
+  "buildCommand": [
+    "cargo build --release --locked --target wasm32-unknown-unknown -p warp-wasm --features trusted-edit-host",
+    "wasm-bindgen --target web --out-dir <out> --out-name warp_wasm target/wasm32-unknown-unknown/release/warp_wasm.wasm"
+  ],
+  "files": [
+    { "path": "warp_wasm_bg.wasm", "sha256": "d1b9bd11009af800583dd9e5454019dfeba30d2d12bca08e7c2da5173e1e8c3b" },
+    { "path": "warp_wasm.js", "sha256": "8eb95c0ad98602c2d03e9a473aeae6b08ac4a4153d8d232a735c0c6a581dfc4c" }
+  ]
+}

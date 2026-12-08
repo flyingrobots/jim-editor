@@ -7,6 +7,7 @@ type WorkspaceRuntimeMsg = Parameters<ReturnType<typeof createWorkspaceRuntime>[
 
 type WebCmdCapabilities = Parameters<Cmd<WorkspaceRuntimeMsg>>[1];
 import { CELL_H, CELL_W, renderSurfaceToCanvas } from './canvas-presenter.js';
+import { type EchoTextContractHostPort } from '../ports/echo-text-contract-host.js';
 import { createWebFileSystem, type WebStorageLike } from '../adapters/web/web-filesystem.js';
 import { createWebWorkspaceDependencies } from '../adapters/web/web-workspace-deps.js';
 
@@ -15,6 +16,7 @@ export interface MountJimBrowserOptions {
   readonly initialFile?: string;
   readonly workingDirectory?: string;
   readonly storage?: WebStorageLike;
+  readonly textHost?: EchoTextContractHostPort;
   readonly onChange?: (filePath: string, content: string) => void;
   readonly onSave?: (filePath: string, content: string) => void;
 }
@@ -177,6 +179,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     initialColumns: grid.columns,
     initialRows: grid.rows,
     initialWorkingDirectory: options.workingDirectory ?? '/workspace',
+    textHost: options.textHost,
     onBufferChanged: (path, text) => {
       if (path) options.onChange?.(path, text);
     },

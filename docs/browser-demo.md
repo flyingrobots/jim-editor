@@ -30,3 +30,21 @@ repository settings; the workflow does not change settings. Its token reads
 repository contents, and only the `deploy` job also gets `pages: write` and
 `id-token: write`. `spec/pages-workflow-hardening.spec.mjs` holds that line and
 keeps every other workflow and job on the read-only rules of #533.
+
+## Stage 2: Echo in the page
+
+When the vendored Echo module loads, the page replaces the preview label with
+"Edits are admitted and committed by Echo running in your browser (in-memory;
+not persisted)." and shows a read-only inspector. Every value it shows comes
+from Echo's result: the head basis, the receipts Echo committed (replay), and the
+refusals Echo returned. Two buttons make Echo refuse on purpose: a proposal on an
+older basis (`stale_basis`) and one on a basis Echo never saw (`unknown_basis`).
+If the module cannot load, the page keeps the preview label and the TypeScript
+preview buffer.
+
+The module is `web-demo/vendor/echo/`, pinned by `manifest.json` (Echo commit,
+build command, sha256 of the `.wasm` and the JS glue); `tests/web-demo-echo-vendor.spec.mjs`
+checks the digests. It is a trusted-host demo build, not an app-safe package, with
+an in-memory WAL: no durability or crash recovery. Basis values are objects
+(`{digest, worldlineTick}`); the adapter always takes the next basis from Echo's
+result and never reuses the one it sent.

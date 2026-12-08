@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The demo page's text authority is Echo's WebAssembly edit host (#618, flyingrobots/echo#1690 at ac418c45): edits are proposals Echo commits with receipts, the page reads text back from Echo, and a read-only inspector shows the head, the replayable commits and Echo's `stale_basis` and `unknown_basis` refusals. The wasm is vendored under `web-demo/vendor/echo/` with a digest manifest. State is in memory only.
+
 - A Pages workflow builds the demo site and deploys it to
   `flyingrobots.github.io/jim-editor` (#617). Only its deploy job gets
   `pages: write` and `id-token: write`; a new spec holds every workflow to the

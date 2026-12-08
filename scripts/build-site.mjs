@@ -20,5 +20,10 @@ await build({
   logLevel: 'warning',
 });
 for (const file of ['index.html', 'camera.rs']) copyFileSync(resolve(root, 'web-demo', file), resolve(out, file));
+const echoOut = resolve(out, 'echo');
+mkdirSync(echoOut, { recursive: true });
+for (const file of ['warp_wasm.js', 'warp_wasm_bg.wasm', 'manifest.json']) {
+  copyFileSync(resolve(root, 'web-demo/vendor/echo', file), resolve(echoOut, file));
+}
 writeFileSync(resolve(out, '.nojekyll'), '');
 console.log(`site written to ${out}`);

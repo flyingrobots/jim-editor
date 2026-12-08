@@ -1,3 +1,4 @@
+import type { EchoTextContractHostPort } from '../../ports/echo-text-contract-host.js';
 import { LeaderKey } from '../../domain/leader-key.js';
 import { FILEPATH_STYLE, type FilepathStyle } from '../../ports/filepath-style.js';
 import { FOOTER_LAYOUT, type FooterLayout, type FooterPreferencesPort } from '../../ports/footer-preferences.js';
@@ -30,6 +31,8 @@ export interface WebWorkspaceDependenciesOptions {
   readonly initialRows: number;
   readonly initialWorkingDirectory: string;
   readonly onBufferChanged?: (projectionPath: string | null, text: string) => void;
+  /** Text authority to use instead of the in-page preview host (for example Echo in WebAssembly). */
+  readonly textHost?: EchoTextContractHostPort;
 }
 
 function createWebFooterPreferences(): FooterPreferencesPort {
@@ -157,7 +160,7 @@ export function createWebWorkspaceDependencies(
     fileSystem: options.fsBundle.fileSystem,
     editorFile: options.fsBundle.editorFile,
     graftDiagnostics,
-    productionTextSession: createWorkspaceProductionTextSession(createWebEchoHost(options.onBufferChanged)),
+    productionTextSession: createWorkspaceProductionTextSession(options.textHost ?? createWebEchoHost(options.onBufferChanged)),
     graftSession,
     sourceHighlighter: highlighter,
     previewHighlighter: highlighter,
