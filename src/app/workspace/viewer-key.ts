@@ -368,6 +368,11 @@ function queueProductionTextEdit(
   if (model.textAuthority.kind !== WorkspaceTextAuthorityKinds.Opened || model.editor == null) {
     return [model, []];
   }
+  // The offsets come from the reading the editor shows; without one the caller has observed no head to bind them to.
+  const observedHeadId = model.textAuthority.cache?.textBasis.basisHeadId;
+  if (observedHeadId == null) {
+    return [model, []];
+  }
   const requestId = model.textRequestId + 1;
   const editor = model.editor;
   const queuedModel = model;
@@ -377,6 +382,7 @@ function queueProductionTextEdit(
     requestId,
     filePath: model.textAuthority.filePath,
     bufferId: model.textAuthority.bufferId,
+    basisHeadId: observedHeadId,
     productionTextSession,
     atMs: model.time,
     aperture: workspaceTextApertureFromEditor(editor, viewport.height),
