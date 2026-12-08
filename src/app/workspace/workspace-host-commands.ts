@@ -1,7 +1,7 @@
 import type { Cmd } from '@flyingrobots/bijou-tui';
 import { JIM_LINKS } from '../../domain/jim-links.js';
 import { makeByteOffset, makeTextByteRange } from '../../domain/graph-rope-coordinates.js';
-import { EchoReceiptLogEntryKinds, type EchoReceiptLogEntry } from '../../ports/echo-receipt-log.js';
+import { EchoReceiptLogEntryKinds, EchoRefusalIssuers, type EchoReceiptLogEntry } from '../../ports/echo-receipt-log.js';
 import type { I18nPort } from '../../ports/i18n.js';
 import { closeWorkspaceCommandLine } from './command-line.js';
 import type { WorkspaceKeyBindingContext } from './key-binding-context.js';
@@ -46,6 +46,8 @@ const KEYS = Object.freeze({
   ReceiptsEmpty: 'hostCommand.receipts_empty',
   ReceiptsApplied: 'hostCommand.receipts_applied',
   ReceiptsRefused: 'hostCommand.receipts_refused',
+  IssuerEcho: 'hostCommand.issuer_echo',
+  IssuerHost: 'hostCommand.issuer_host',
   ReceiptsEarlier: 'hostCommand.receipts_earlier',
   NoAuthority: 'hostCommand.no_authority',
   ProbeStaleTitle: 'hostCommand.probe_stale_title',
@@ -61,6 +63,14 @@ const RECEIPTS_SHOWN = 6;
 const PROBE_WINDOW_BYTES = 1;
 const PROBE_WINDOW_START = 0;
 const LINE_SEPARATOR = '\n';
+/** The argument that lists whole receipt ids instead of shortened ones. */
+export const RECEIPTS_FULL_ARGUMENT = 'full';
+const ReceiptDetails = Object.freeze({ Short: 'short', Full: 'full' } as const);
+type ReceiptDetail = typeof ReceiptDetails[keyof typeof ReceiptDetails];
+const DIGEST_HEAD_CHARS = 7;
+const DIGEST_TAIL_CHARS = 6;
+const ELLIPSIS = '\u2026';
+const TICK_NUMBER = /(\d+)$/;
 
 export function dispatchHelpCommand(
   model: WorkspaceModel,
@@ -75,6 +85,11 @@ export function dispatchHelpCommand(
   }, context);
 }
 
+/** A host command takes no argument, except `:receipts full`. */
+export function hostCommandAcceptsArgument(name: string, argument: string): boolean {
+  return argument.length === 0 || (name === WorkspaceCommandNames.Receipts && argument === RECEIPTS_FULL_ARGUMENT);
+}
+
 export function isWorkspaceHostCommand(name: string): boolean {
   return HOST_COMMAND_NAMES.has(name);
 }
@@ -83,6 +98,7 @@ export function dispatchWorkspaceHostCommand(
   model: WorkspaceModel,
   name: string,
   context: WorkspaceKeyBindingContext,
+  argument = '',
 ): CommandResult {
   const t = model.i18n;
   switch (name) {
@@ -93,7 +109,7 @@ export function dispatchWorkspaceHostCommand(
     case WorkspaceCommandNames.About:
       return showWorkspaceReport(model, aboutReport(model), context);
     case WorkspaceCommandNames.Receipts:
-      return showWorkspaceReport(model, receiptsReport(model, context), context);
+      return showWorkspaceReport(model, receiptsReport(model, context, receiptDetailOf(argument)), context);
     case WorkspaceCommandNames.TryStale:
       return dispatchProbe(model, context, ProbeKinds.Stale);
     default:
@@ -123,7 +139,11 @@ function aboutReport(model: WorkspaceModel): WorkspaceReport {
   return { title: t.t(KEYS.AboutTitle), message: lines.join(LINE_SEPARATOR), tone: WORKSPACE_INLINE_PANEL_TONE.Info };
 }
 
-function receiptsReport(model: WorkspaceModel, context: WorkspaceKeyBindingContext): WorkspaceReport {
+function receiptDetailOf(argument: string): ReceiptDetail {
+  return argument === RECEIPTS_FULL_ARGUMENT ? ReceiptDetails.Full : ReceiptDetails.Short;
+}
+
+function receiptsReport(model: WorkspaceModel, context: WorkspaceKeyBindingContext, detail: ReceiptDetail): WorkspaceReport {
   const t = model.i18n;
   const title = t.t(KEYS.ReceiptsTitle);
   const log = context.deps.receiptLog;
@@ -134,16 +154,29 @@ function receiptsReport(model: WorkspaceModel, context: WorkspaceKeyBindingConte
   if (entries.length === 0) {
     return { title, message: t.t(KEYS.ReceiptsEmpty), tone: WORKSPACE_INLINE_PANEL_TONE.Info };
   }
-  const shown = entries.slice(-RECEIPTS_SHOWN).reverse().map((entry) => receiptLine(t, entry));
+  const shown = entries.slice(-RECEIPTS_SHOWN).reverse().map((entry) => receiptLine(t, entry, detail));
   const hidden = entries.length - shown.length;
   const lines = hidden > 0 ? [...shown, t.t(KEYS.ReceiptsEarlier, { count: hidden })] : shown;
   return { title, message: lines.join(LINE_SEPARATOR), tone: WORKSPACE_INLINE_PANEL_TONE.Info };
 }
 
-function receiptLine(t: I18nPort, entry: EchoReceiptLogEntry): string {
-  return entry.kind === EchoReceiptLogEntryKinds.Applied
-    ? t.t(KEYS.ReceiptsApplied, { receiptId: entry.receiptId, tickId: entry.admittedTickId })
-    : t.t(KEYS.ReceiptsRefused, { code: entry.code });
+function receiptLine(t: I18nPort, entry: EchoReceiptLogEntry, detail: ReceiptDetail): string {
+  if (entry.kind === EchoReceiptLogEntryKinds.Applied) {
+    const receipt = detail === ReceiptDetails.Full ? entry.receiptId : shortDigest(entry.receiptId);
+    return t.t(KEYS.ReceiptsApplied, { tick: tickNumber(entry.admittedTickId, detail), receiptId: receipt });
+  }
+  const issuer = entry.issuer === EchoRefusalIssuers.Host ? KEYS.IssuerHost : KEYS.IssuerEcho;
+  return t.t(KEYS.ReceiptsRefused, { code: entry.code, issuer: t.t(issuer) });
+}
+
+function shortDigest(id: string): string {
+  return id.length <= DIGEST_HEAD_CHARS + DIGEST_TAIL_CHARS + 1
+    ? id
+    : `${id.slice(0, DIGEST_HEAD_CHARS)}${ELLIPSIS}${id.slice(-DIGEST_TAIL_CHARS)}`;
+}
+
+function tickNumber(tickId: string, detail: ReceiptDetail): string {
+  return detail === ReceiptDetails.Full ? tickId : TICK_NUMBER.exec(tickId)?.[1] ?? tickId;
 }
 
 const ProbeKinds = Object.freeze({ Stale: 'stale', Unknown: 'unknown' } as const);
