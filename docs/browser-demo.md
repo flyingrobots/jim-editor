@@ -40,7 +40,7 @@ With the vendored Echo module loaded (stage 2), `src/web/demo.ts` passes
 `mountJimBrowser`. Echo admits and commits every edit with a receipt; the page
 holds no text, and Jim's footer shows `Echo` and `echo · tick N` from the
 runtime. `:about` then shows the tagline "An editor with a memory." and
-`:receipts` lists the receipts Echo returned. `:try-stale` and `:try-unknown` read
+`:receipts` lists the receipts Echo returned. Its refusal rows are not all Echo's: the host adapter makes its own refusals (`stale-basis` on a read, `missing-buffer`, `checkpoint-unsupported`, `invalid-request`) and the log lists them alongside Echo's. `:try-stale` and `:try-unknown` read
 at an old head and at a head never held; Echo's read takes no basis, so the host
 adapter compares the requested head with Echo's current head and refuses both as
 `stale-basis` (Echo's own `unknown_basis` comes only from a proposal). The host

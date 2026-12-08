@@ -232,4 +232,17 @@ describe('Echo wasm host', () => {
     assert.equal(out.kind, 'applied');
     assert.equal(out.byteLength, 1);
   });
+
+  it('refuses a truncated read instead of reporting partial text as the whole buffer', async () => {
+    const echo = fakeEcho();
+    const { port, opened } = await open(echo);
+    const read = echo.api.edit_read;
+    echo.api.edit_read = (h, o, l) => {
+      const r = read(h, o, l);
+      return { ok: true, view: { ...r.view, truncated: true } };
+    };
+    const out = await port.observeWindow({ bufferId: opened.bufferId, basisHeadId: opened.headId, startByte: 0, endByte: 11, maxBytes: 100 });
+    assert.equal(out.kind, 'obstructed');
+    assert.equal(out.code, 'too-large');
+  });
 });

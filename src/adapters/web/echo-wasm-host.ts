@@ -73,7 +73,12 @@ function refusalOutcome(refusal: EchoEditRefusal): EchoTextHostObstructed {
 
 function readAll(session: EchoSession, buffer: EchoEditBufferRef): EchoEditView | EchoEditRefusal {
   const read = session.api.edit_read(buffer.handle, 0, MAX_WHOLE_NUMBER);
-  return read.ok ? read.view : read.refusal;
+  if (!read.ok) return read.refusal;
+  // A capped read is partial text; never report it as the whole buffer.
+  if (read.view.truncated) {
+    return { kind: EchoEditRefusalKinds.TooLarge, message: 'Echo returned a truncated read; the host will not report partial text as whole' };
+  }
+  return read.view;
 }
 
 type EchoEditBufferRef = Pick<EchoBuffer, 'handle'>;
