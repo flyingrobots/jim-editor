@@ -114,6 +114,16 @@ test('globs from local modules and plain workspace crates are inert; proc-macro 
   }
   // control: explicit re-exports of other names bring no `serde` in
   assert.deepEqual(hitsOf({ ...plain, 'Cargo.lock': evil, 'crates/h/src/lib.rs': 'pub use evil::{A, B};\npub use evil as e;\n' }), []);
+  // Baker Street round 3: the glob root must really be the workspace crate.
+  const kept = (files) => assert.ok(hitsOf(files).includes('crates/x/examples/e.rs'), JSON.stringify(Object.keys(files)));
+  const withLib = (head) => ({ ...crate(head), 'Cargo.lock': evil, 'crates/h/Cargo.toml': '[package]\nname = "h"\n', 'crates/h/src/lib.rs': 'pub fn h() {}\n' });
+  kept(withLib('extern crate evil as h;\nuse h::*;'));
+  kept(withLib('use evil as h;\nuse h::*;'));
+  kept({ ...withLib('use h::*;'), 'crates/x/Cargo.toml': '[package]\nname = "x"\n\n[dependencies]\nh = { package = "evil", version = "1" }\n' });
+  kept({ ...withLib('use h::*;'), 'crates/x/Cargo.toml': '[package]\nname = "x"\n\n[dependencies.h]\npackage = "evil"\nversion = "1"\n' });
+  // a re-export whose visibility is a macro argument
+  kept({ ...withLib('use h::*;'), 'crates/h/src/lib.rs': 'macro_rules! r { ($v:vis) => { $v use evil::serde; } }\nr!(pub);\n' });
+  assert.deepEqual(hitsOf(withLib('use h::*;')), []);
   const tainted = { ...crate('mod m;\nuse self::m::*;'), 'Cargo.lock': `${LOCK}\n[[package]]\nname = "evil"\nversion = "1.0.0"\n`, 'crates/x/src/m.rs': 'pub use evil::serde;\n' };
   assert.ok(hitsOf(tainted).includes('crates/x/examples/e.rs'));
 });

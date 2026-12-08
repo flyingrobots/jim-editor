@@ -466,10 +466,26 @@ export function scanEchoRevision(echoRepository, revision) {
     .some((name) => new RegExp(`(?<![A-Za-z0-9_-])${name.replace(/[-_]/g, '[-_]')}(?![A-Za-z0-9_-])`).test(manifest));
   // A crate that `pub use`s the helper's name, a glob, or a path it cannot read
   // may re-export an attribute macro of that name, so it is not plain either.
+  // A manifest that renames a dependency (`h = { package = "evil" }`, or a
+  // `[dependencies.h]` table with `package`) makes `h` another crate in the
+  // crates that rename it, so every crate named by such a key is not plain.
+  const renamedKeys = new Set();
+  for (const crate of crateRoots) {
+    let header = '';
+    for (const line of manifestOf(crate).split('\n')) {
+      const table = /^\s*\[(.*)\]\s*$/.exec(line);
+      if (table !== null) { header = table[1]; continue; }
+      if (!/\bpackage\s*=/.test(line)) continue;
+      const key = /^\s*"?([A-Za-z0-9_-]+)"?\s*=\s*\{/.exec(line)?.[1] ?? /dependencies\.\s*"?([A-Za-z0-9_-]+)"?\s*$/.exec(header)?.[1];
+      renamedKeys.add((key ?? '*').replace(/-/g, '_'));
+    }
+  }
+  // A macro body holding a `use` can re-export with a visibility it takes as an argument.
+  const macroUses = (crate) => (crateFiles.get(crate) ?? []).some((file) => macroDefinitions(text(file)).some(([, body]) => /\buse\b/.test(body)));
   const plainCrates = new Map([...crateRoots]
-    .filter((crate) => !procCrates.includes(crate) && !procCrates.some((proc) => mentions(manifestOf(crate), proc)))
+    .filter((crate) => !procCrates.includes(crate) && !procCrates.some((proc) => mentions(manifestOf(crate), proc)) && !macroUses(crate))
     .map((crate) => [packageOf(crate).replace(/-/g, '_'), crate]).filter(([name]) => name !== ''));
-  const plainWorkspace = (root, helper) => plainCrates.has(root)
+  const plainWorkspace = (root, helper) => plainCrates.has(root) && !renamedKeys.has('*') && !renamedKeys.has(root)
     && !(crateFiles.get(plainCrates.get(root)) ?? []).some((file) => mayReexport(text(file), helper));
   const could = moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? '', plainWorkspace), workspace,
     { reexports, externalRoot: (root) => external.has(root) });

@@ -144,10 +144,14 @@ function useBindings(tree) {
  */
 function mayBind(text, name, inertRoot) {
   if (new RegExp(`\\bextern\\s+crate\\b[^;]*\\bas\\s+${name}\\b|\\bmod\\s+${name}\\b`).test(text)) return true;
-  for (const [, tree] of text.matchAll(/\buse\b([^;]*);/g)) {
-    const parsed = useBindings(tree);
-    if (parsed === null || parsed.names.has(name)) return true;
-    if (parsed.globs.some((root) => !INERT_GLOB_ROOTS.includes(root) && !inertRoot(root))) return true;
+  const parsedUses = [...text.matchAll(/\buse\b([^;]*);/g)].map(([, tree]) => useBindings(tree));
+  if (parsedUses.includes(null)) return true;
+  // A name this text binds itself (`use evil as h;`, `extern crate evil as h;`) is not the workspace crate of that name.
+  const bound = new Set(parsedUses.flatMap(({ names }) => [...names]));
+  for (const [, alias] of text.matchAll(/\bextern\s+crate\b[^;]*\bas\s+([A-Za-z_][A-Za-z0-9_]*)/g)) bound.add(alias);
+  for (const parsed of parsedUses) {
+    if (parsed.names.has(name)) return true;
+    if (parsed.globs.some((root) => !INERT_GLOB_ROOTS.includes(root) && (bound.has(root) || !inertRoot(root)))) return true;
   }
   return /\buse\b(?![^;]*;)/.test(text);
 }
