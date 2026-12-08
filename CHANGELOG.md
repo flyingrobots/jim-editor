@@ -5,7 +5,7 @@
 - Release notes now come from each pull request's `## Changelog` section, as
   accepted at merge and recorded per merge commit on the `changelog-ledger`
   branch; later edits to a description cannot change them. A `PR Changelog`
-  check refuses a missing section and any edit to this file (#643).
+  check refuses a missing section and any edit to this file (#645).
 
 - The browser file system reports a real SHA-256 fingerprint (the shared
   `editorFileFingerprintFromText`) with the content byte count instead of an
