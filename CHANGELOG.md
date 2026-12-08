@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- An edit now carries the head the caller observed (#578). The edit-host port's
+  `replaceRange` request has a required `basisHeadId`, taken from the reading the
+  editor shows and passed through the workspace edit commands and the production
+  text session. The native, preview and warp-wasm hosts each compare it with the
+  head they hold and refuse a different one with the `stale-basis` obstruction
+  before producing any durable edit (no receipt, no tick, no text change); the
+  native host also puts the caller's head in the generated ReplaceRange intent,
+  so Echo's admission compares it again. An edit at the current head behaves as
+  before. A workspace edit with no observed reading is not queued.
+
 - The Pages site edits through Echo's real `warp-wasm` host (#618): the demo
   passes it to Jim as `echoAuthority`, so the footer shows `Echo` and
   `echo · tick N`, `:about` shows the tagline, `:receipts` lists the receipts

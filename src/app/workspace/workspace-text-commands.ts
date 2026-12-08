@@ -72,6 +72,8 @@ export interface WorkspaceTextCommandBase {
   readonly requestId: number;
   readonly filePath: string;
   readonly bufferId: string;
+  /** The head the caller observed when it chose the edit's offsets. */
+  readonly basisHeadId: string;
   readonly productionTextSession: ProductionTextSession;
   readonly atMs: number;
   readonly aperture: ProductionTextViewportAperture;
@@ -290,6 +292,7 @@ function applyWorkspaceTextEdit(request: WorkspaceTextEditCommandRequest) {
   if (request.kind === EDIT_COMMAND_INSERT) {
     return request.productionTextSession.insertText({
       bufferId: request.bufferId,
+      basisHeadId: request.basisHeadId,
       startByte: request.startByte,
       insertText: request.insertText,
       atMs: request.atMs,
@@ -298,6 +301,7 @@ function applyWorkspaceTextEdit(request: WorkspaceTextEditCommandRequest) {
   if (request.kind === EDIT_COMMAND_REPLACE) {
     return request.productionTextSession.replaceRange({
       bufferId: request.bufferId,
+      basisHeadId: request.basisHeadId,
       startByte: request.startByte,
       endByte: request.endByte,
       insertText: request.insertText,
@@ -306,6 +310,7 @@ function applyWorkspaceTextEdit(request: WorkspaceTextEditCommandRequest) {
   }
   return request.productionTextSession.deleteRange({
     bufferId: request.bufferId,
+    basisHeadId: request.basisHeadId,
     startByte: request.startByte,
     endByte: request.endByte,
     atMs: request.atMs,

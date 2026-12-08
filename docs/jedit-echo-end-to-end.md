@@ -203,6 +203,7 @@ sequenceDiagram
     UI->>UI: derive UTF-8 range and current basis head
     UI->>TS: replaceRange(request)
     TS->>Host: JSONL replace request
+    Host->>Host: refuse stale-basis unless the request's head is the buffer's head
     Host->>Host: validate buffer, basis, range, UTF-8 boundary
     Host->>Host: pack generated ReplaceRange EINT
     Host->>App: submit_intent_with_runtime_wal_ack(envelope)
