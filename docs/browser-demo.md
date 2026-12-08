@@ -20,3 +20,13 @@ not teach them.
 `src/web/tutorial.ts` is pure logic. The page feeds it the keys pressed in the
 editor, the buffer text the host reports and the save callback; each step
 completes only when the real keystrokes and edit happened.
+
+## Deployment
+
+`.github/workflows/pages.yml` builds the site (`npm ci --ignore-scripts`,
+`npm run build:site`) and publishes `dist/site` to GitHub Pages on a push to
+`main` or a manual run. The Pages source is set to GitHub Actions in the
+repository settings; the workflow does not change settings. Its token reads
+repository contents, and only the `deploy` job also gets `pages: write` and
+`id-token: write`. `spec/pages-workflow-hardening.spec.mjs` holds that line and
+keeps every other workflow and job on the read-only rules of #533.

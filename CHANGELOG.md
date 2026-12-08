@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A Pages workflow builds the demo site and deploys it to
+  `flyingrobots.github.io/jim-editor` (#617). Only its deploy job gets
+  `pages: write` and `id-token: write`; a new spec holds every workflow to the
+  pin, credential and permission rules.
+
 - A static browser demo page opens Jim into a preloaded Rust file from Echo
   with a modal-editing tutorial and a plain preview label (#616).
   `npm run build:site` assembles it. The help text no longer lists undo and
