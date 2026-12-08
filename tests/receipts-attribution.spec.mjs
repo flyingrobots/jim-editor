@@ -7,6 +7,7 @@ import { withEchoReceiptLog } from '../dist/adapters/echo-receipt-log-host.js';
 import { EchoReceiptLogEntryKinds, EchoRefusalIssuers } from '../dist/ports/echo-receipt-log.js';
 import { workspaceCommandDescriptors, workspaceCommandHelpLines } from '../dist/app/workspace/workspace-command-catalog.js';
 import { commandLineInputInvalid } from '../dist/app/workspace/command-line-validation.js';
+import { createEchoWasmHost } from '../dist/adapters/web/echo-wasm-host.js';
 import { jimRuntime, pressAll, runCommand, startedModel } from './support/jim-runtime-driver.mjs';
 
 const PROBE_COMMANDS = ['receipts', 'try-stale', 'try-unknown'];
@@ -84,5 +85,40 @@ describe(':receipts is one compact row per receipt (#669)', () => {
     for (const entry of applied) assert.ok(model.inlinePanel.message.includes(entry.receiptId), entry.receiptId);
     assert.equal(commandLineInputInvalid({ active: true, input: 'receipts full' }), false);
     assert.equal(commandLineInputInvalid({ active: true, input: 'receipts all' }), true);
+  });
+});
+
+describe('the Echo wasm host attributes each refusal to its source (#669)', () => {
+  const view = (extra = {}) => ({ ok: true, view: { basis: { digest: 'd', worldlineTick: 0 }, text: 'abc', offset: 0, truncated: false, totalLen: 3, ...extra } });
+  const stubApi = (over = {}) => ({ edit_open: () => 1, edit_close: () => {}, edit_read: () => view(), edit_propose: () => view(), edit_history: () => [], ...over });
+  const OPEN_WASM = { bufferKey: 'k', initialText: 'abc', projectionPath: '/p', hostBasis: { kind: 'missing' } };
+  const refusals = async (api, call) => {
+    const { host, receiptLog } = withEchoReceiptLog(createEchoWasmHost(api));
+    const opened = await host.openBuffer(OPEN_WASM);
+    await call(host, opened);
+    return receiptLog.entries();
+  };
+
+  it('labels Echo bad-range and stale-basis propose refusals as Echo, and a read-head mismatch as the host', async () => {
+    for (const kind of ['bad_range', 'stale_basis']) {
+      const api = stubApi({ edit_propose: () => ({ ok: false, refusal: { kind, message: kind } }) });
+      const [entry] = await refusals(api, (host, o) => host.replaceRange({ bufferId: o.bufferId, startByte: 0, endByte: 0, insertText: 'x', basisHeadId: o.headId }));
+      assert.equal(entry.issuer, EchoRefusalIssuers.Echo, kind);
+    }
+    const [mismatch] = await refusals(stubApi(), (host, o) => host.observeWindow({ bufferId: o.bufferId, basisHeadId: 'never', startByte: 0, endByte: 1, maxBytes: 8 }));
+    assert.deepEqual([mismatch.code, mismatch.issuer], ['stale-basis', EchoRefusalIssuers.Host]);
+  });
+
+  it('labels a refused or throwing Echo read as Echo, and the host truncation guard as the host', async () => {
+    const echoRefusal = stubApi();
+    const opened = withEchoReceiptLog(createEchoWasmHost(echoRefusal));
+    const open = await opened.host.openBuffer(OPEN_WASM);
+    echoRefusal.edit_read = () => ({ ok: false, refusal: { kind: 'unknown_basis', message: 'no' } });
+    await opened.host.observeWindow({ bufferId: open.bufferId, basisHeadId: open.headId, startByte: 0, endByte: 1, maxBytes: 8 });
+    echoRefusal.edit_read = () => { throw new Error('closed handle'); };
+    await opened.host.observeWindow({ bufferId: open.bufferId, basisHeadId: open.headId, startByte: 0, endByte: 1, maxBytes: 8 });
+    assert.deepEqual(opened.receiptLog.entries().map((e) => e.issuer), [EchoRefusalIssuers.Echo, EchoRefusalIssuers.Echo]);
+    const truncated = await refusals(stubApi({ edit_read: () => view({ truncated: true }) }), () => undefined);
+    assert.deepEqual(truncated.map((e) => [e.code, e.issuer]), [['too-large', EchoRefusalIssuers.Host]]);
   });
 });
