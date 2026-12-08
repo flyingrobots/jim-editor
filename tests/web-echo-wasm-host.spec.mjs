@@ -196,6 +196,32 @@ describe('Echo wasm host', () => {
     assert.equal(materialization.identitySource, 'host-local');
     assert.match(materialization.key.basis.worldlineId, /^host-local:/);
     assert.match(out.observed.evidence.readingId, /^host-local:/);
+    const key = materialization.key;
+    for (const value of [key.observerPlanId, key.policyDigest, key.coordinateDigest, key.cacheKeyDigest]) {
+      assert.match(value, /^host-local:/);
+    }
+    assert.match(out.observed.value.projection.basis.worldlineId, /^host-local:/);
+  });
+
+  it('treats an observation with no stated provenance as not Echo-issued', async () => {
+    const { createWorkspaceProductionTextSession } = await import('../dist/adapters/workspace-production-text-session.js');
+    const host = {
+      openBuffer: async () => { throw new Error('unused'); },
+      replaceRange: async () => { throw new Error('unused'); },
+      declareCheckpoint: async () => { throw new Error('unused'); },
+      observeWindow: async () => ({
+        kind: 'observed', worldlineId: 'w', readingId: 'r', observerPlanId: 'o', packageArtifactHash: 'p', bufferId: 'b',
+        basisHeadId: 'h', rootNodeId: null, byteLength: 1, lineCount: 1, startByte: 0, endByte: 1, text: 'a',
+        lines: [{ lineNumber: 0, startByte: 0, endByte: 1 }], support: [], resolvedWorldlineTick: 0, commitHash: 'h',
+      }),
+    };
+    const out = await createWorkspaceProductionTextSession(host).observeWindow({
+      bufferId: 'b', basisHeadId: 'h',
+      byteRange: { startByte: { kind: 'utf8-byte-offset', value: 0 }, endByte: { kind: 'utf8-byte-offset', value: 1 } },
+      aperture: { maxBytes: 10, cursorLine: 0, viewportLineCount: 5 }, atMs: 1,
+    });
+    assert.equal(out.kind, 'observed', JSON.stringify(out));
+    assert.equal(out.observed.value.materialization.identitySource, 'host-local');
   });
 
   it('keeps the committed byte length when the read-back after a commit fails', async () => {

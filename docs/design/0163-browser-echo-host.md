@@ -27,3 +27,7 @@ The browser host follows the native host's reopen rule (`native/jedit-echo-host/
 ## Update, 2026-12-07 (#618)
 
 The demo page now takes its text authority from Echo's trusted-host edit export (`warp-wasm` built with `trusted-edit-host`, vendored from a promoted Echo commit; see `web-demo/vendor/echo/manifest.json`). `src/adapters/web/echo-wasm-host.ts` implements `EchoTextContractHostPort` over that export and keeps no text: each observation reads the text back from Echo, and each edit is a proposal Echo commits with a receipt. The pure-TypeScript host above stays as the preview fallback when the WebAssembly module cannot load, and the page then keeps its preview label. Echo's state is in memory only (an in-memory WAL); nothing is durable. Echo's edit is the fixed anchored-atom compare-and-set, not the Ambyte provider path.
+
+## Single writer, no caller basis
+
+The port's replace request carries no basis, so the host proposes against the head it last took from Echo, and Echo's compare-and-set cannot refuse a page-originated edit as stale. The host is the single writer for its buffers; offsets computed against older text apply to the current text. `observeWindow` adopts Echo's current basis before it compares the requested head, so a refused stale read still moves the head that a later edit proposes against. Binding edits to the observed head is #578.

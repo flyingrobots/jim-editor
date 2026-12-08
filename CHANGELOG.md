@@ -12,8 +12,11 @@
   Echo's edit read issues only text and a `{digest, tick}` basis, so the host
   now labels the worldline, reading, observer and policy identities it reports
   as `host-local:` (distinct per buffer), marks the observation
-  `provenance: host-local`, and the workspace session records them with
-  `identitySource: host-local` instead of as Echo evidence. A committed edit
+  `provenance: host-local` (every producer now states `echo-issued` or
+  `host-local`; a missing value is treated as not Echo-issued), and the
+  workspace session records the materialization with `identitySource:
+  host-local`. The labels also ride in-band on the reading, observer, policy and
+  coordinate values, so no consumer sees them unlabelled. A committed edit
   keeps its committed byte length if the read-back fails.
 
 - The `echo / no text intrinsic` scan no longer counts Echo's test-only module

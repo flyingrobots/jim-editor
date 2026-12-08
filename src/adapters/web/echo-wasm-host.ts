@@ -226,7 +226,7 @@ function observeWindow(session: EchoSession, request: EchoTextHostObserveRequest
     lines: computeLines(bytes, request.startByte, endByte),
     support: [],
     resolvedWorldlineTick: view.basis.worldlineTick,
-    commitHash: head,
+    commitHash: `${HOST_LOCAL_PREFIX}head:${head}`,
   };
 }
 

@@ -205,10 +205,11 @@ async function handleObserveWindow(
   const sliceText = decoder.decode(bytes.subarray(startByte, endByte));
   return {
     kind: EchoTextHostOutcomeKinds.Observed,
-    worldlineId: 'web-worldline',
-    readingId: `web-read-${state.tick}`,
-    observerPlanId: 'web-observer',
-    packageArtifactHash: 'web-echo',
+    provenance: { kind: 'host-local', echoIssued: false },
+    worldlineId: `host-local:worldline:${state.bufferId}`,
+    readingId: `host-local:reading:${state.bufferId}@${state.tick}`,
+    observerPlanId: 'host-local:observer:preview',
+    packageArtifactHash: 'host-local:policy:preview',
     bufferId: state.bufferId,
     basisHeadId: state.headId,
     rootNodeId: null,
@@ -220,7 +221,7 @@ async function handleObserveWindow(
     lines: computeLines(bytes, startByte, endByte),
     support: [],
     resolvedWorldlineTick: state.tick,
-    commitHash: state.headId,
+    commitHash: `host-local:head:${state.headId}`,
   };
 }
 

@@ -153,9 +153,15 @@ export interface EchoTextHostLocalProvenance {
   readonly echoIssued: false;
 }
 
+/** The host that produced the observation vouches that Echo issued its identities. */
+export interface EchoTextHostEchoProvenance {
+  readonly kind: 'echo-issued';
+}
+
 export interface EchoTextHostObserved {
   readonly kind: typeof EchoTextHostOutcomeKinds.Observed;
-  readonly provenance?: EchoTextHostLocalProvenance;
+  /** Every producer states it; a consumer treats a missing value as not Echo-issued. */
+  readonly provenance: EchoTextHostEchoProvenance | EchoTextHostLocalProvenance;
   readonly worldlineId: string;
   readonly readingId: string;
   readonly observerPlanId: string;
