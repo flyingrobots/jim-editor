@@ -27,6 +27,11 @@ export interface JeditTextWindowMaterializationProvenance {
   readonly key: JeditTextWindowMaterializationKey;
   readonly completeness: typeof JEDIT_TEXT_WINDOW_MATERIALIZATION_COMPLETENESS_COMPLETE;
   readonly materializedProjectionBytes: number;
+  /**
+   * A display label for the host's logical clock at this reading, made below
+   * the app boundary. App code prints it and never reads or compares it.
+   */
+  readonly authorityClockLabel?: string;
 }
 
 export interface JeditTextWindowMaterialization extends JeditTextWindowMaterializationProvenance {

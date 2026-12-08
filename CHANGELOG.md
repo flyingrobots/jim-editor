@@ -7,6 +7,27 @@
   branch; later edits to a description cannot change them. A `PR Changelog`
   check refuses a missing section and any edit to this file (#645).
 
+||||||| b0b6ff8
+
+- A Pages workflow builds the demo site and deploys it to
+  `flyingrobots.github.io/jim-editor` (#617). Only its deploy job gets
+  `pages: write` and `id-token: write`; a new spec holds every workflow to the
+  pin, credential and permission rules.
+
+- The Pages site is Jim itself (#616, #637): a bare full-viewport canvas on an
+  editable `welcome.rs` whose comments are the tutorial. Every bar, badge and
+  link is a Jim feature, the same in the terminal and the browser: a footer
+  status line (`jim.`, the authority badge, `Ln/Col`, `UTF-8`, the language,
+  `local` or `echo · tick N`) and the ex commands `:about`, `:docs`, `:github`,
+  `:receipts`, `:try-stale` and `:try-unknown`. A receipt log around the Echo
+  host records each applied receipt and refusal code. `npm run build:site`
+  assembles it. The help text no longer lists undo and redo, which the editor
+  does not provide.
+
+- `npm run build:web` builds the browser bundle from source with a pinned
+  esbuild and no `cargo` step (#615, refs #442). `docs/browser-bundle.md`
+  records the command.
+
 - The browser file system reports a real SHA-256 fingerprint (the shared
   `editorFileFingerprintFromText`) with the content byte count instead of an
   eight-character FNV hash labelled SHA-256 (#503); a path that names a

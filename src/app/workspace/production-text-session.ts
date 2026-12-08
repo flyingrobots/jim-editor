@@ -153,6 +153,11 @@ export interface ProductionTextWhyRangeRequest {
   readonly atMs: number;
 }
 
+export interface ProductionTextUnheldHeadRequest {
+  readonly bufferId: string;
+  readonly atMs: number;
+}
+
 export interface ProductionTextObstruction {
   readonly code: ProductionTextObstructionCode;
   readonly issue: RuntimeIssue;
@@ -229,6 +234,12 @@ export interface ProductionTextSession {
   multiRangeEdit(request: ProductionTextMultiRangeRequest): Promise<ProductionTextEditOutcome>;
   checkpointBuffer(request: ProductionTextCheckpointRequest): Promise<ProductionTextCheckpointOutcome>;
   observeWindow(request: ProductionTextWindowRequest): Promise<ProductionTextWindowOutcome>;
+  /**
+   * Asks the host to read at a head the buffer never held. Optional: a session
+   * that cannot (an obstructed one) leaves it out. The head is minted below
+   * this boundary, so app code never names one.
+   */
+  observeUnheldHead?(request: ProductionTextUnheldHeadRequest): Promise<ProductionTextWindowOutcome>;
   observeCausalLineDiff(
     request: ProductionTextCausalLineDiffRequest,
   ): Promise<ProductionTextCausalLineDiffOutcome>;

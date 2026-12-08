@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import {
+  EchoTextHostAdapterObstructionCodes,
   EchoTextHostBasisKinds,
   EchoTextHostOutcomeKinds,
   EchoTextHostCheckpointReasons,
@@ -41,8 +42,8 @@ import {
 const HOST_BINARY_ENV = 'JEDIT_ECHO_HOST_BIN';
 const HOST_WAL_DIRECTORY_ENV = 'JEDIT_ECHO_WAL_DIR';
 const DEFAULT_HOST_BINARY = 'native/jedit-echo-host/target/debug/jedit-echo-host';
-const HOST_UNAVAILABLE_CODE = 'echo-host-unavailable';
-const HOST_PROTOCOL_CODE = 'echo-host-protocol-obstructed';
+const HOST_UNAVAILABLE_CODE = EchoTextHostAdapterObstructionCodes.Unavailable;
+const HOST_PROTOCOL_CODE = EchoTextHostAdapterObstructionCodes.Protocol;
 const STDERR_LIMIT = 8192;
 /** The id of an answer the host could not correlate; the adapter's ids start at 1. */
 const UNCORRELATED_REQUEST_ID = 0;

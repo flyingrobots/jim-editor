@@ -9,6 +9,8 @@ type WebCmdCapabilities = Parameters<Cmd<WorkspaceRuntimeMsg>>[1];
 import { CELL_H, CELL_W, renderSurfaceToCanvas } from './canvas-presenter.js';
 import { createWebFileSystem, type WebStorageLike } from '../adapters/web/web-filesystem.js';
 import { createWebWorkspaceDependencies } from './web-workspace-deps.js';
+import type { EchoReceiptLoggedHost } from '../adapters/echo-receipt-log-host.js';
+import type { PlatformLinkOpenerPort } from '../ports/platform-link-opener.js';
 
 export interface MountJimBrowserOptions {
   readonly files: Readonly<Record<string, { readonly content: string; readonly readOnly?: boolean }>>;
@@ -17,7 +19,17 @@ export interface MountJimBrowserOptions {
   readonly storage?: WebStorageLike;
   readonly onChange?: (filePath: string, content: string) => void;
   readonly onSave?: (filePath: string, content: string) => void;
+  /** An Echo host behind a receipt log; without it Jim is a local preview. */
+  readonly echoAuthority?: EchoReceiptLoggedHost;
+  /** Defaults to opening a new tab with `window.open`. */
+  readonly linkOpener?: PlatformLinkOpenerPort;
 }
+
+const browserLinkOpener: PlatformLinkOpenerPort = {
+  open: (url) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  },
+};
 
 export interface JimBrowserFileOptions {
   readonly readOnly?: boolean;
@@ -95,6 +107,8 @@ function createCanvasElement(container: HTMLElement): HTMLCanvasElement {
   canvas.style.height = '100%';
   canvas.style.display = 'block';
   canvas.tabIndex = 0;
+  // Jim draws its own focus edge; the browser's outline would box the canvas.
+  canvas.style.outline = 'none';
   container.replaceChildren(canvas);
   return canvas;
 }
@@ -180,6 +194,8 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
     onBufferChanged: (path, text) => {
       if (path) options.onChange?.(path, text);
     },
+    linkOpener: options.linkOpener ?? browserLinkOpener,
+    ...(options.echoAuthority === undefined ? {} : { echoAuthority: options.echoAuthority }),
   });
   const driver = createRuntimeDriver(createJimBrowserRuntime(deps, { fsBundle, initialFile: options.initialFile }), canvas);
   const onKeyDown = (event: KeyboardEvent) => {
