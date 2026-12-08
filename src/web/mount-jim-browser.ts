@@ -9,7 +9,7 @@ type WebCmdCapabilities = Parameters<Cmd<WorkspaceRuntimeMsg>>[1];
 import { CELL_H, CELL_W, renderSurfaceToCanvas } from './canvas-presenter.js';
 import { type EchoTextContractHostPort } from '../ports/echo-text-contract-host.js';
 import { createWebFileSystem, type WebStorageLike } from '../adapters/web/web-filesystem.js';
-import { createWebWorkspaceDependencies } from '../adapters/web/web-workspace-deps.js';
+import { createWebWorkspaceDependencies } from './web-workspace-deps.js';
 
 export interface MountJimBrowserOptions {
   readonly files: Readonly<Record<string, { readonly content: string; readonly readOnly?: boolean }>>;
@@ -19,6 +19,14 @@ export interface MountJimBrowserOptions {
   readonly textHost?: EchoTextContractHostPort;
   readonly onChange?: (filePath: string, content: string) => void;
   readonly onSave?: (filePath: string, content: string) => void;
+  /** Called after each paint with the editor's mode and one-based cursor position. */
+  readonly onStatus?: (status: JimBrowserStatus) => void;
+}
+
+export interface JimBrowserStatus {
+  readonly mode: string;
+  readonly line: number;
+  readonly column: number;
 }
 
 export interface JimBrowserFileOptions {
@@ -108,6 +116,7 @@ function isSurfaceView(view: ReturnType<ReturnType<typeof createWorkspaceRuntime
 function createRuntimeDriver(
   runtime: ReturnType<typeof createWorkspaceRuntime>,
   canvas: HTMLCanvasElement,
+  onStatus?: (status: JimBrowserStatus) => void,
 ) {
   let [model, cmds] = runtime.init();
   let stopped = false;
@@ -116,6 +125,8 @@ function createRuntimeDriver(
     if (stopped) return;
     const view = runtime.view(model);
     if (isSurfaceView(view)) renderSurfaceToCanvas(view, canvas);
+    const editor = model.editor;
+    if (editor) onStatus?.({ mode: editor.mode, line: editor.cursorRow + 1, column: editor.cursorCol + 1 });
   };
   const dispatch = (msg: WorkspaceRuntimeMsg) => {
     if (stopped) return;
@@ -184,7 +195,7 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
       if (path) options.onChange?.(path, text);
     },
   });
-  const driver = createRuntimeDriver(createJimBrowserRuntime(deps, { fsBundle, initialFile: options.initialFile }), canvas);
+  const driver = createRuntimeDriver(createJimBrowserRuntime(deps, { fsBundle, initialFile: options.initialFile }), canvas, options.onStatus);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey) return;
     event.preventDefault();

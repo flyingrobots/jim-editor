@@ -1,10 +1,11 @@
 import {
-  EditorFileFingerprintAlgorithms,
   EditorFileLoadKinds,
+  directoryEditorFile,
   missingEditorFile,
   type EditorFileLoadResult,
   type EditorFilePort,
 } from '../../ports/editor-file.js';
+import { editorFileFingerprintFromText } from '../../ports/editor-file-fingerprint.js';
 import {
   FilePreviewKinds,
   FILE_PREVIEW_MAX_LINES,
@@ -18,7 +19,7 @@ import {
   type FileEntry,
   type FileSystemPort,
 } from '../../ports/file-system.js';
-import { normalizePosix, posixBasename, posixDirname, posixJoin } from './posix-path.js';
+import { normalizePosix, posixBasename, posixDirname, posixJoin, posixResolve } from '../../ports/posix-path.js';
 
 export interface WebVirtualFile {
   content: string;
@@ -33,17 +34,7 @@ export interface WebFileSystemBundle {
   readonly getFile: (filePath: string) => WebVirtualFile | undefined;
 }
 
-const encoder = new TextEncoder();
 
-function simpleDigest(text: string): string {
-  let hash = 0x811c9dc5;
-  const bytes = encoder.encode(text);
-  for (let i = 0; i < bytes.length; i += 1) {
-    hash ^= bytes[i] ?? 0;
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
-}
 
 export interface WebStorageLike {
   getItem(key: string): string | null;
@@ -125,22 +116,24 @@ function collectDirectoryEntries(files: ReadonlyMap<string, WebVirtualFile>, cwd
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function isVirtualDirectory(files: ReadonlyMap<string, WebVirtualFile>, normalized: string): boolean {
+  const prefix = normalized === '/' ? '/' : `${normalized}/`;
+  for (const fullPath of files.keys()) if (fullPath.startsWith(prefix)) return true;
+  return false;
+}
+
 function createEditorFileAdapter(files: Map<string, WebVirtualFile>, opts: WebFileSystemOptions): EditorFilePort {
   const prefix = opts.storagePrefix ?? 'jim.web.';
   return {
     loadEditorFile(filePath: string): EditorFileLoadResult {
       const normalized = normalizePosix(filePath);
       const entry = files.get(normalized);
-      if (!entry) return missingEditorFile(normalized);
+      if (!entry) return isVirtualDirectory(files, normalized) ? directoryEditorFile(normalized) : missingEditorFile(normalized);
       return {
         kind: EditorFileLoadKinds.File,
         lines: entry.content.split('\n'),
         readOnly: entry.readOnly,
-        fingerprint: {
-          algorithm: EditorFileFingerprintAlgorithms.Sha256,
-          digest: simpleDigest(entry.content),
-          byteLength: encoder.encode(entry.content).byteLength,
-        },
+        fingerprint: editorFileFingerprintFromText(entry.content),
       };
     },
     saveEditorFile(filePath: string, lines: readonly string[]): void {
@@ -188,7 +181,7 @@ export function createWebFileSystem(
     }),
     dirname: posixDirname,
     join: posixJoin,
-    resolve: posixJoin,
+    resolve: posixResolve,
   };
   return {
     fileSystem,

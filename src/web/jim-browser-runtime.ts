@@ -3,9 +3,9 @@ import { openWorkspaceFileEntry } from '../app/workspace/file-tree.js';
 import { closeStartupFileModal } from '../app/workspace/startup-file-modal.js';
 import type { WorkspaceRuntime, WorkspaceRuntimeResult } from '../app/workspace/workspace-runtime-dependencies.js';
 import { FileEntryKinds } from '../ports/file-system.js';
-import { normalizePosix, posixBasename } from '../adapters/web/posix-path.js';
+import { normalizePosix, posixBasename } from '../ports/posix-path.js';
 import type { WebFileSystemBundle } from '../adapters/web/web-filesystem.js';
-import type { WebWorkspaceRuntimeDependencies } from '../adapters/web/web-workspace-deps.js';
+import type { WebWorkspaceRuntimeDependencies } from './web-workspace-deps.js';
 
 export interface JimBrowserRuntimeOptions {
   readonly fsBundle: WebFileSystemBundle;

@@ -26,9 +26,16 @@ test('every workflow action is pinned to a commit with its release', () => {
   }
 });
 
-test('every workflow keeps the read-only token at the top level', () => {
+// The top-level permissions block must be exactly `contents: read`: nothing may follow it
+// before the next top-level key, so no job inherits an extra grant.
+const TOP_LEVEL_PERMISSIONS = /^permissions:\n {2}contents: read\n(?= *\n|\S)/m;
+const beforeJobs = (text) => text.split(/^jobs:\n/m)[0];
+
+test('every workflow keeps exactly the read-only token at the top level', () => {
   for (const file of readdirSync(WORKFLOW_DIR)) {
-    assert.match(read(file), /^permissions:\n {2}contents: read\n/m, file);
+    const text = read(file);
+    assert.match(text, TOP_LEVEL_PERMISSIONS, file);
+    assert.doesNotMatch(beforeJobs(text), /:\s*write\s*$/m, `${file} has a write grant outside any job`);
   }
 });
 
@@ -73,4 +80,17 @@ test('the Pages workflow builds the site without cargo and publishes only dist/s
   assert.match(text, /path: dist\/site/);
   assert.match(text, /branches: \[ main \]/);
   assert.match(text, /workflow_dispatch:/);
+});
+
+test('mutations that widen the top-level token are rejected by the same checks', () => {
+  const good = read(PAGES_FILE);
+  const widened = good.replace('permissions:\n  contents: read\n', 'permissions:\n  contents: read\n  pages: write\n  id-token: write\n');
+  assert.notEqual(widened, good);
+  assert.doesNotMatch(widened, TOP_LEVEL_PERMISSIONS);
+  assert.match(beforeJobs(widened), /:\s*write\s*$/m);
+  for (const grant of ['actions', 'statuses', 'contents']) {
+    const text = good.replace('permissions:\n  contents: read\n', `permissions:\n  contents: read\n  ${grant}: write\n`);
+    assert.match(beforeJobs(text), /:\s*write\s*$/m, grant);
+    assert.doesNotMatch(text, TOP_LEVEL_PERMISSIONS, grant);
+  }
 });
