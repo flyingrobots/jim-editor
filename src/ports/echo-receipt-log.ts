@@ -1,6 +1,7 @@
 /**
  * The receipts a host's Echo authority has produced in this session: each
- * applied edit's receipt and admitted tick, and each refusal's code. Every
+ * outcome that carries a receipt and an admitted tick (an edit, a checkpoint,
+ * or an open), and each refusal's code, whichever call was refused. Every
  * value is copied from the host's own outcome; nothing is derived or invented.
  */
 export const EchoReceiptLogEntryKinds = Object.freeze({

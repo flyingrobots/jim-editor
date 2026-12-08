@@ -9,6 +9,7 @@ import {
 } from '../dist/app/workspace/workspace-command-catalog.js';
 import { commandLineInputInvalid } from '../dist/app/workspace/command-line-validation.js';
 import { workspaceCommandCompletionItems } from '../dist/app/workspace/command-completion.js';
+import { WorkspaceMessageTypes } from '../dist/app/workspace/msg.js';
 import { jimRuntime, pressAll, runCommand, startedModel } from './support/jim-runtime-driver.mjs';
 
 const JIM_TAGLINE = 'An editor with a memory.';
@@ -134,6 +135,7 @@ describe(':receipts (#637)', () => {
       assert.ok(message.includes(entry.admittedTickId), entry.admittedTickId);
     }
     for (const entry of refused) assert.ok(message.includes(entry.code), entry.code);
+    assert.ok(message.indexOf(refused[0].code) < message.indexOf(applied[0].receiptId), 'newest first');
   });
 });
 
@@ -172,5 +174,50 @@ describe(':try-stale and :try-unknown (#637)', () => {
       const model = await runCommand(runtime, await startedModel(runtime), name);
       assert.match(model.inlinePanel.message, /no Echo authority/i);
     }
+  });
+
+  it('probes with a well-formed head the native host can decode, and one no buffer held', async () => {
+    const { runtime } = jimRuntime({ echo: true });
+    const model = await runCommand(runtime, await startedModel(runtime), 'try-unknown');
+    const head = model.inlinePanel.message.match(/head ([0-9a-f]+)/)?.[1];
+    assert.match(head ?? '', /^[0-9a-f]{64}$/);
+    assert.notEqual(head, model.textAuthority.durability.causal.headId);
+  });
+
+  it('drops a result that arrives after the cursor or the buffer moved on', async () => {
+    const { runtime } = jimRuntime({ echo: true });
+    let model = await startedModel(runtime);
+    const report = { title: 'late', message: 'late', tone: 'info' };
+    const msg = (bufferId, row) => ({
+      type: WorkspaceMessageTypes.InlineReportResult,
+      bufferId,
+      report,
+      anchor: { row, column: model.editor.cursorCol },
+      atMs: 0,
+    });
+    const bufferId = model.textAuthority.bufferId;
+    assert.equal(runtime.update(msg(bufferId, model.editor.cursorRow), model)[0].inlinePanel?.title, 'late');
+    assert.equal(runtime.update(msg(bufferId, model.editor.cursorRow + 1), model)[0].inlinePanel, undefined);
+    assert.equal(runtime.update(msg('another-buffer', model.editor.cursorRow), model)[0].inlinePanel, undefined);
+  });
+});
+
+describe('the new commands take no argument, and :help still works without a file (#637)', () => {
+  it('rejects an argument at dispatch', async () => {
+    const { runtime } = jimRuntime({ echo: true });
+    const model = await startedModel(runtime);
+    for (const name of NEW_COMMANDS) {
+      const out = await runCommand(runtime, model, `${name} extra`);
+      assert.equal(out.inlinePanel, undefined, name);
+    }
+  });
+
+  it('shows help as a toast before any file is open, as it did', async () => {
+    const { runtime } = jimRuntime();
+    const [model] = runtime.init();
+    const closed = { ...model, editor: undefined };
+    const out = await pressAll(runtime, closed, [':', 'h', 'e', 'l', 'p', ' ', 'a', 'b', 'o', 'u', 't', 'enter']);
+    assert.equal(out.inlinePanel, undefined);
+    assert.ok(out.notifications.items.some((item) => item.title === ':about' && /Usage: :about/.test(item.message)));
   });
 });

@@ -55,8 +55,11 @@ const KEYS = Object.freeze({
 } as const);
 /** The most receipts the panel lists, newest first; the rest are counted. */
 const RECEIPTS_SHOWN = 6;
-/** A head no buffer has held: Echo is asked to read at it and refuses. */
-const NEVER_HELD_HEAD = 'jim-probe:never-held-head';
+/**
+ * A well-formed head (the native host decodes every head as 64 hex digits)
+ * that no buffer has held: Echo is asked to read at it and refuses.
+ */
+const NEVER_HELD_HEAD = 'ab'.repeat(32);
 const PROBE_WINDOW_BYTES = 1;
 const PROBE_WINDOW_START = 0;
 const LINE_SEPARATOR = '\n';

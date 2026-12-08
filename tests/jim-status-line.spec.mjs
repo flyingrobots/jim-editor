@@ -41,31 +41,51 @@ describe('status-line segments in Jim\'s footer (#637)', () => {
     assert.equal(global.includes('local'), false);
   });
 
+  it('keeps the segments in order: wordmark, badge, position, encoding, language, state', async () => {
+    const { runtime } = jimRuntime();
+    const model = await startedModel(runtime);
+    const segments = workspaceFooterPresentation(model).statusSegments;
+    assert.deepEqual(segments, ['jim.', 'Preview', 'Ln 1, Col 1', 'UTF-8', 'Rust', 'local']);
+  });
+
   it('leaves the rest of the footer as it was: only the new segments are added', async () => {
     const { runtime } = jimRuntime();
     const model = await startedModel(runtime);
     const presentation = workspaceFooterPresentation(model);
-    assert.ok(presentation.statusLine.length > 0);
-    const render = (statusLine) => screenText(renderFooterLayout({
-      presentation: { ...presentation, statusLine },
-      width: model.columns,
+    const render = (statusSegments, width = model.columns) => screenText(renderFooterLayout({
+      presentation: { ...presentation, statusSegments },
+      width,
       background: presentation.mutedToken,
     }));
-    const [bareLocal, bareGlobal] = render('');
-    const [withLocal, withGlobal] = render(presentation.statusLine);
+    const [bareLocal, bareGlobal] = render([]);
+    const [withLocal, withGlobal] = render(presentation.statusSegments);
     assert.equal(withLocal, bareLocal, 'the focused row is untouched');
     assert.ok(withGlobal.trimEnd().endsWith(presentation.globalSummary), 'the summary stays on the right');
     assert.ok(bareGlobal.trimEnd().endsWith(presentation.globalSummary));
-    assert.ok(withGlobal.includes(presentation.statusLine));
+    assert.ok(withGlobal.includes(presentation.statusSegments.join('  ')));
+  });
+
+  it('never clips the workspace path to fit the segments: trailing segments drop first', async () => {
+    const { runtime } = jimRuntime();
+    const model = await startedModel(runtime);
+    const presentation = { ...workspaceFooterPresentation(model), workspace: '/Users/someone/git/a-long-workspace-name' };
+    for (const width of [40, 60, 80, 100, 120]) {
+      const [bareLocal, bareGlobal] = screenText(renderFooterLayout({
+        presentation: { ...presentation, statusSegments: [] }, width, background: presentation.mutedToken,
+      }));
+      const rows = screenText(renderFooterLayout({ presentation, width, background: presentation.mutedToken }));
+      assert.equal(rows[0], bareLocal, `focused row unchanged at ${width}`);
+      const path = bareGlobal.trimEnd().includes(presentation.workspace);
+      if (path) assert.ok(rows[1].includes(presentation.workspace), `path whole at ${width}: ${rows[1]}`);
+    }
+    const wide = screenText(renderFooterLayout({ presentation, width: 120, background: presentation.mutedToken }))[1];
+    assert.ok(wide.startsWith('jim.'), 'all segments fit at 120 columns');
   });
 
   it('keeps the wordmark, badge and authority state before a file is open', async () => {
     const { runtime } = jimRuntime();
     const [model] = runtime.init();
-    const presentation = workspaceFooterPresentation({ ...model, editor: undefined });
-    assert.match(presentation.statusLine, /jim\./);
-    assert.match(presentation.statusLine, /local/);
-    assert.equal(presentation.statusLine.includes('UTF-8'), false);
-    assert.equal(/Ln \d/.test(presentation.statusLine), false);
+    const segments = workspaceFooterPresentation({ ...model, editor: undefined }).statusSegments;
+    assert.deepEqual(segments, ['jim.', 'Preview', 'local']);
   });
 });

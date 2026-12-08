@@ -26,8 +26,6 @@ const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = Object.freeze({
   css: 'CSS',
   graphql: 'GraphQL',
   sql: 'SQL',
-  edict: 'Edict',
-  ambyte: 'Ambyte',
 });
 const EXTENSION_SEPARATOR = '.';
 const PATH_SEPARATOR = '/';

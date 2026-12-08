@@ -13,21 +13,20 @@ const KEYS = Object.freeze({
   AuthorityEcho: 'footer.status.authority_echo',
   AuthorityEchoTick: 'footer.status.authority_echo_tick',
 } as const);
-const SEGMENT_SEPARATOR = '  ';
 const ONE_BASED = 1;
 const FRONTIER_SEPARATOR = ':';
 const NOT_FOUND = -1;
 
 /**
- * The status line every Jim shows, native and web: the wordmark, the authority
+ * The status segments every Jim shows, native and web: the wordmark, the authority
  * badge, the cursor position, the encoding, the language and the authority
  * state. Position, encoding and language need an open file.
  */
-export function footerStatusLine(model: WorkspaceModel): string {
+export function footerStatusSegments(model: WorkspaceModel): readonly string[] {
   const t = model.i18n;
   const echo = model.echoBacked === true;
   const editor = model.editor;
-  const segments = [
+  return [
     t.t(KEYS.Wordmark),
     t.t(echo ? KEYS.BadgeEcho : KEYS.BadgePreview),
     ...(editor == null ? [] : [
@@ -37,7 +36,6 @@ export function footerStatusLine(model: WorkspaceModel): string {
     ]),
     authorityState(model),
   ];
-  return segments.join(SEGMENT_SEPARATOR);
 }
 
 function authorityState(model: WorkspaceModel): string {

@@ -47,6 +47,7 @@ describe('the receipt log around an Echo host (#637)', () => {
     }
     const entries = receiptLog.entries();
     assert.equal(entries.length, 3);
+    assert.deepEqual(entries.map((e) => e.receiptId), ['web-rcpt-4', 'web-rcpt-5', 'web-rcpt-6'], 'the oldest entries drop first');
     assert.ok(Array.isArray(entries));
     entries.length = 0;
     assert.equal(receiptLog.entries().length, 3);
