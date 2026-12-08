@@ -6,7 +6,8 @@
   says every refusal is Echo's (#669): the host adapter's own basis and window
   checks refuse reads, so the help names the host, and each refused row in
   `:receipts` says whether Echo or the host issued it (`issuer` on the receipt
-  log entry). `:receipts` is one compact row per receipt (`tick 5  3862407…fd4502
+  log entry; each adapter sets it where it refuses, and the native host
+  process's own request, protocol and import-anchor checks count as the host's). `:receipts` is one compact row per receipt (`tick 5  3862407…fd4502
   applied`); `:receipts full` lists the whole receipt ids. The welcome
   comment says "a refused read", not "Echo refusing".
 - The Pages site edits through Echo's real `warp-wasm` host (#618): the demo

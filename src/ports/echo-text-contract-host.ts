@@ -185,7 +185,7 @@ export interface EchoTextHostObstructed {
   readonly kind: typeof EchoTextHostOutcomeKinds.Obstructed;
   readonly code: string;
   readonly message: string;
-  /** Who refused. Absent means Echo, as for every refusal a host passes through unchanged. */
+  /** Who refused. A host sets it on every refusal it builds; absent means Echo, for an outcome passed through unchanged. */
   readonly issuer?: EchoRefusalIssuer;
 }
 

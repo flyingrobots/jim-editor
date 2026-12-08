@@ -122,3 +122,16 @@ describe('the Echo wasm host attributes each refusal to its source (#669)', () =
     assert.deepEqual(truncated.map((e) => [e.code, e.issuer]), [['too-large', EchoRefusalIssuers.Host]]);
   });
 });
+
+describe('the native host process attributes its refusals (#669)', () => {
+  it('labels the checks Jim\'s native host makes as the host, and what Echo judged as Echo', async () => {
+    const { nativeRefusalIssuer } = await import('../dist/adapters/echo-native-refusal-issuer.js');
+    for (const code of ['invalid-request', 'missing-fact', 'malformed-fact', 'protocol-obstructed', 'frame-too-large',
+      'invalid-protocol-request', 'file-changed-since-import', 'file-and-buffer-changed-since-import', 'import-anchor-missing']) {
+      assert.equal(nativeRefusalIssuer(code), EchoRefusalIssuers.Host, code);
+    }
+    for (const code of ['echo-obstructed', 'intent-not-applied', 'observation-obstructed', 'stale-basis']) {
+      assert.equal(nativeRefusalIssuer(code), EchoRefusalIssuers.Echo, code);
+    }
+  });
+});
