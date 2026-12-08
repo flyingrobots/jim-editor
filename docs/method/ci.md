@@ -18,6 +18,9 @@ This document owns how Jedit CI decides what to run. The executable rules live i
 | `echo / jedit-echo-host tests` | `cargo test --locked --no-fail-fast` for `native/jedit-echo-host` at the toolchain lock's Rust (#469): the ReplaceRange charge pins (`replace_range_tick`), the schema-2 row runner (`replace_range_rows`), the negative cases and the rest of the host's tests. Tests marked `#[ignore]` need a package another job builds and stay there. Registry and target are cached by `Cargo.lock`; a cold run takes a few minutes. |
 | `check` | The required aggregate. It fails if plan, build, quality, the Ambyte chain, the Echo no-text-intrinsic gate or the jedit-echo-host tests did not succeed, or if shards or the release gate failed rather than being skipped. |
 
+| `PR Changelog` | A separate workflow (`.github/workflows/pr-changelog.yml`) on every pull request. It runs the section tooling's tests, then fails a description with no valid `## Changelog` section and any edit to `CHANGELOG.md` (see [Changelog entries](#changelog-entries)). |
+| `Changelog Ledger` | A separate workflow (`.github/workflows/changelog-ledger.yml`) when a pull request merges: it records the accepted entry on the `changelog-ledger` branch (see [Changelog entries](#changelog-entries)). Not a merge check. |
+
 ## Shards
 
 `scripts/ci/test-shards.mjs` assigns every spec under `spec/` and `tests/` to exactly one shard by file-name pattern:
@@ -38,6 +41,16 @@ Specs that import compiled modules load them through `spec/dist-helpers.mjs`, so
 ## Workflow hardening
 
 The workflow token has `contents: read` only, set once at the top; no job widens it. Every action is pinned to a full commit SHA with its release in a trailing comment (`actions/checkout@<sha> # v6.0.2`), and every checkout sets `persist-credentials: false`, because no later step needs git credentials (#533). `spec/ci-workflow-hardening.spec.mjs` enforces all three. To bump an action, resolve the release tag's commit (`git ls-remote https://github.com/actions/<name>.git 'refs/tags/<tag>^{}'`) and update the SHA and comment together.
+
+## Changelog entries
+
+Pull requests do not edit `CHANGELOG.md`. The description's `## Changelog` section holds the entry, as paragraphs or a Markdown list, or `none: <reason>` for a change with no user-visible effect. The PR template carries the section. The `PR Changelog` check fails a missing, empty or malformed section and any edit to `CHANGELOG.md`, except from a `release/*` branch in this repository (not a fork) and from a pull request opened before `EDIT_CUTOFF` in `scripts/changelog_sections.py`. The checker is the default branch's copy, so a pull request cannot weaken the script that judges it.
+
+The release notes come from the entry as accepted at merge, not from the live description. When a pull request merges, the `Changelog Ledger` workflow writes `entries/<merge commit sha>.json` to the `changelog-ledger` branch: the body from the merge event's payload, its SHA-256, the classified section, the pull request number and the merge time. An existing entry is never overwritten, the workflow never pushes to `main`, and it never checks out or runs the pull request's code. Editing the description after the merge therefore changes nothing in the release.
+
+A release pull request, from a `release/*` branch, runs `python3 scripts/changelog_sections.py release <previous-tag> <release-commit> <version> --write` after fetching the ledger branch (`git fetch origin changelog-ledger`). It walks the first-parent line between the two refs, reads each commit's ledger entry (refusing one whose digest does not match its body or that names another commit), and folds the entries into `CHANGELOG.md`. A pull-request commit with no valid entry is reported and not rendered. `--ledger-ref` names another ref for the ledger. The merge setting (merge commit or squash) does not matter: the key is the commit the pull request landed as.
+
+The ledger's write permission lives only in that one workflow; `ci.yml` keeps its read-only token.
 
 ## Planning rules
 
