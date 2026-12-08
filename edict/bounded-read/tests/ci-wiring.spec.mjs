@@ -10,7 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { assertAggregatePropagates, assertRequiredStep, jobNeeds } from "./workflow-steps.mjs";
+import { assertAggregatePropagates, assertRequiredStep, jobNeeds, parseJob } from "./workflow-steps.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CHAIN_JOB = "edict-replace-range";
@@ -34,6 +34,9 @@ const HEAVY_JOBS = [CHAIN_JOB, NO_TEXT_JOB, HOST_TESTS_JOB];
 const HEAVY_IF = "needs.plan.outputs.heavy == 'true'";
 const HEAVY_OUTPUT_LINE = "      heavy: ${{ steps.plan.outputs.heavy }}\n";
 const ALWAYS_REQUIRED = ["plan", "build", WIRING_JOB];
+// E5: a push compares with the previous push, not with main, so only a pull request may skip.
+const FULL_CI_EXPRESSION =
+  "${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' && inputs.full || github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') }}";
 
 async function workflowText() {
   return readFile(path.join(projectRoot, ".github", "workflows", "ci.yml"), "utf8");
@@ -47,6 +50,9 @@ function assertWired(workflow) {
   assertRequiredStep(workflow, WIRING_JOB, WIRING_COMMAND);
   assertRequiredStep(workflow, HOST_TESTS_JOB, HOST_TESTS_COMMAND, heavy);
   assertRequiredStep(workflow, NO_TEXT_JOB, NO_TEXT_COMMAND, heavy);
+  const planStep = parseJob(workflow, "plan").steps.find((step) => step.id === "plan");
+  assert.ok(planStep, "the plan job must have its plan step");
+  assert.equal(planStep["env.FULL_CI"], FULL_CI_EXPRESSION, "every push, and only a pull request, may skip the heavy jobs");
   const planJob = workflow.slice(workflow.indexOf("\n  plan:\n"), workflow.indexOf("\n  build:\n"));
   assert.ok(planJob.includes(HEAVY_OUTPUT_LINE), "the plan job must publish the heavy output");
   const needs = jobNeeds(workflow, AGGREGATE_JOB);
@@ -108,6 +114,7 @@ test("the wiring check refuses each way of bypassing the chain step", async () =
     ["host job gate removed", workflow.replace("  echo-host-tests:\n    name: echo / jedit-echo-host tests\n    needs: [ plan ]\n    if: needs.plan.outputs.heavy == 'true'\n", "  echo-host-tests:\n    name: echo / jedit-echo-host tests\n    needs: [ plan ]\n"), /^job echo-host-tests must set if to exactly: /],
     ["no-text job needs no plan", workflow.replace("  echo-no-text-intrinsic:\n    name: echo / no text intrinsic\n    needs: [ plan ]\n", "  echo-no-text-intrinsic:\n    name: echo / no text intrinsic\n    needs: [ build ]\n"), /^job echo-no-text-intrinsic must need plan/],
     ["no-text step removed", workflow.replace(`        run: ${NO_TEXT_COMMAND}\n`, "        run: node --version\n"), /^job echo-no-text-intrinsic must run .* in exactly one step\n/],
+    ["push to a side branch may skip", workflow.replace("github.event_name == 'push' || ", "github.event_name == 'push' && github.ref == 'refs/heads/main' || "), /^every push, and only a pull request, may skip the heavy jobs/],
     ["plan stops publishing heavy", workflow.replace(HEAVY_OUTPUT_LINE, ""), /^the plan job must publish the heavy output/],
     ["no-text job not required", workflow.replace(needs[0], needs[0].replace(`, ${NO_TEXT_JOB}`, "")), /^the check aggregate must need echo-no-text-intrinsic/],
     ["host tests removed", workflow.replace(`        run: ${HOST_TESTS_COMMAND}\n`, "        run: cargo --version\n"), /^job echo-host-tests must run .* in exactly one step\n/],

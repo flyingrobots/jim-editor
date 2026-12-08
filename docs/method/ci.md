@@ -42,7 +42,7 @@ The workflow token has `contents: read` only, set once at the top; no job widens
 ## Planning rules
 
 - The required GitHub check is `check`.
-- Pushes to `main`, manual runs with `full`, and pull requests labelled `full-ci` run every shard and the release gate.
+- Every push (not only to `main`), manual runs with `full`, and pull requests labelled `full-ci` run every shard and the release gate.
 - Changes to `.github/`, `scripts/ci/`, the quality gate, TypeScript configuration, or non-Bijou package changes run every shard and the release gate. A package change that only bumps Bijou dependencies runs a narrower compatibility set.
 - Contract and generated-contract changes run `contract-api`, `echo-authority`, and the release gate. Echo authority surfaces run `echo-authority`, `workspace-ui`, and the release gate. Workspace, title, and other UI surfaces run their owning shards. Changes under `docs/`, `ARCHITECTURE.md`, and `README.md` run no test shard, because tests never read documentation; other root documents count as unrecognised paths. A changed spec runs its own shard.
 - A path the planner does not recognise runs every shard and the release gate.

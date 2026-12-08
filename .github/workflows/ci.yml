@@ -44,7 +44,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          FULL_CI: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && inputs.full || github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          FULL_CI: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' && inputs.full || github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') }}
           ENFORCE_FROZEN: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'title-unfreeze') }}
         run: |
           args=(--base "$BASE_SHA" --head "$HEAD_SHA" --json --summary --github-output)
