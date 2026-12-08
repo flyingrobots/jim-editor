@@ -426,7 +426,7 @@ export function scanEchoRevision(echoRepository, revision) {
   const reexports = new Set(rust.filter(byPath).flatMap((file) => [...externalReexports(text(file), (root) => external.has(root))]));
   // A glob from a workspace crate is inert only if that crate cannot bring in an attribute macro (#633).
   const plainWorkspace = workspaceGlobJudge({ crateRoots, manifestOf: (crate) => read(crate === '' ? 'Cargo.toml' : `${crate}/Cargo.toml`) ?? '',
-    packageOf, crateFiles, text, macroOpaque: () => new Set([...macroOpaque, ...opaque]) });
+    packageOf, crateFiles, text, macroOpaque: () => new Set([...macroOpaque, ...opaque]), lock: read('Cargo.lock') ?? '' });
   // Built each round: the resolver memoizes, and what a glob may bring in depends on the opaque sets, which grow.
   const makeCould = () => moduleMacroResolver(definitions, catalogueResolver(MACRO_CATALOGUE, read('Cargo.lock') ?? '', plainWorkspace), workspace,
     { reexports, externalRoot: (root) => external.has(root) });

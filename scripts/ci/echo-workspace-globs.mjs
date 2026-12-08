@@ -16,10 +16,14 @@ import { macroDefinitions } from './echo-macro-resolver.mjs';
  * makes `h` another crate, so a renamed key is never plain. A crate whose
  * macro bodies hold a `use`, that `pub use`s the helper's name, a glob or a
  * path it cannot read, or that is macro-opaque (an external macro may expand
- * to a re-export) is not plain either. `macroOpaque()` is the scan's current
+ * to a re-export), or that shares its name with a package of the lock that has
+ * a source (a registry or git package), is not plain either. `macroOpaque()` is the scan's current
  * set, which only grows.
  */
-export function workspaceGlobJudge({ crateRoots, manifestOf, packageOf, crateFiles, text, macroOpaque }) {
+export function workspaceGlobJudge({ crateRoots, manifestOf, packageOf, crateFiles, text, macroOpaque, lock = '' }) {
+  // A package of the same name from a registry or git source makes the root ambiguous between crates.
+  const sourced = new Set([...lock.split(/\n\[\[package\]\]\n/).slice(1)].filter((block) => /^source = /m.test(block))
+    .map((block) => /^name = "([^"]+)"/m.exec(block)?.[1]).filter(Boolean).map((name) => name.replace(/-/g, '_')));
   // A glob from a workspace crate is inert only if that crate cannot bring in
   // a proc-macro attribute: it is not a proc-macro crate and does not depend on
   // one (a plain crate can `pub use` another's macros). The manifest is not
@@ -44,7 +48,7 @@ export function workspaceGlobJudge({ crateRoots, manifestOf, packageOf, crateFil
   const plainCrates = new Map([...crateRoots]
     .filter((crate) => !procCrates.includes(crate) && !procCrates.some((proc) => mentions(manifestOf(crate), proc)) && !macroUses(crate))
     .map((crate) => [packageOf(crate).replace(/-/g, '_'), crate]).filter(([name]) => name !== ''));
-  return (root, helper) => plainCrates.has(root) && !renamedKeys.has('*') && !renamedKeys.has(root)
+  return (root, helper) => plainCrates.has(root) && !sourced.has(root) && !renamedKeys.has('*') && !renamedKeys.has(root)
     && !macroOpaque().has(plainCrates.get(root))
     && !(crateFiles.get(plainCrates.get(root)) ?? []).some((file) => mayReexport(text(file), helper));
 }

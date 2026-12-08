@@ -129,6 +129,8 @@ test('globs from local modules and plain workspace crates are inert; proc-macro 
   for (const lib of ['extern crate evil;\npub use self::evil::*;', 'use ::evil;\npub use self::evil::*;']) kept({ ...withLib('use h::*;'), 'crates/h/src/lib.rs': lib });
   // Review finding: an external macro in the glob's crate can expand to a re-export, so a macro-opaque crate is not plain.
   kept({ ...withLib('use serde::{Serialize};\nuse h::*;'), 'crates/h/src/lib.rs': 'evil::exports!();\n' });
+  // Review finding: a registry package of the same name as a workspace crate makes the glob root ambiguous.
+  kept({ ...withLib('use serde::{Serialize};\nuse h::*;'), 'Cargo.lock': `${LOCK}\n[[package]]\nname = "h"\nversion = "0.1.0"\n\n[[package]]\nname = "h"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n` });
   // Baker Street round 6: a macro judged in round 1 must be judged again once its glob's crate turns opaque, and an unresolved include! makes a crate opaque too.
   kept({ ...withLib('use serde::{Serialize};\nmacro_rules! m { () => { use h::*; } }\nm!();'), 'crates/h/src/lib.rs': 'evil::exports!();\n' });
   kept({ ...withLib('use serde::{Serialize};\nuse h::*;'), 'crates/h/src/lib.rs': 'include!(concat!(env!("OUT_DIR"), "/g.rs"));\n' });
