@@ -172,14 +172,16 @@ function observeGrid(
   repaint: () => void,
 ): ResizeObserver | undefined {
   if (typeof ResizeObserver === 'undefined') return undefined;
-  let last = initial;
+  // `initial` is shared by both watchers and updated in place, so neither compares against a stale grid.
+  const last = initial;
   const observer = new ResizeObserver(() => {
     const next = gridSize(container, canvas);
     if (next.columns === last.columns && next.rows === last.rows) {
       repaint();
       return;
     }
-    last = next;
+    last.columns = next.columns;
+    last.rows = next.rows;
     dispatch({ type: 'resize', columns: next.columns, rows: next.rows });
   });
   observer.observe(container);
@@ -195,13 +197,15 @@ function observeDpr(
   repaint: () => void,
 ): () => void {
   if (typeof window.matchMedia !== 'function') return () => {};
-  let last = initial;
+  // `initial` is shared by both watchers and updated in place, so neither compares against a stale grid.
+  const last = initial;
   let query: MediaQueryList | undefined;
   const onChange = () => {
     query?.removeEventListener('change', onChange);
     const next = gridSize(container, canvas);
     if (next.columns !== last.columns || next.rows !== last.rows) {
-      last = next;
+      last.columns = next.columns;
+    last.rows = next.rows;
       dispatch({ type: 'resize', columns: next.columns, rows: next.rows });
     } else {
       repaint();

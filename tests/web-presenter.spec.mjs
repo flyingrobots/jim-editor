@@ -251,6 +251,30 @@ describe('browser mount layout and painting', () => {
     assert.equal(queries[1].listeners.size, 0, 'stop releases the watch');
   });
 
+  it('keeps one grid record across the resize and dpr watchers', async () => {
+    const dom = installFakeDom();
+    const queries = [];
+    globalThis.window.matchMedia = () => {
+      const listeners = new Set();
+      queries.push(listeners);
+      return { addEventListener: (_t, f) => listeners.add(f), removeEventListener: (_t, f) => listeners.delete(f) };
+    };
+    const handle = mountJimBrowser(dom.container, {
+      files: { '/workspace/a.txt': { content: 'hi' } },
+      initialFile: '/workspace/a.txt',
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    const [observer] = dom.observers;
+    // The dpr watcher sees a new grid first, then the box returns to the original size.
+    dom.container.clientWidth = 1680;
+    for (const f of [...queries[0]]) f();
+    dom.container.clientWidth = 840;
+    const before = dom.ctxCalls.fills;
+    observer.cb();
+    assert.ok(dom.ctxCalls.fills > before, 'the observer compares against the grid the dpr watcher recorded');
+    handle.stop();
+  });
+
   it('leaves the canvas alone when an update does not change the model', async () => {
     const dom = installFakeDom();
     const handle = mountJimBrowser(dom.container, {
