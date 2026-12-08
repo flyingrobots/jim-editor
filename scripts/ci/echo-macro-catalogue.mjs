@@ -97,7 +97,7 @@ function useBindings(tree) {
   const names = new Set();
   const globs = [];
   // One subtree below `parent`: a path ending in a leaf, a glob or a group.
-  const parse = (parent, root) => {
+  const parse = (parent, prefix) => {
     const segments = [];
     if (token === '::') advance();
     for (;;) {
@@ -105,14 +105,14 @@ function useBindings(tree) {
         advance();
         const owner = segments.length > 0 ? segments[segments.length - 1] : parent;
         while (token !== '}') {
-          if (!parse(owner, root ?? segments[0])) return false;
+          if (!parse(owner, [...prefix, ...segments])) return false;
           if (token === ',') advance();
           else if (token !== '}') return false;
         }
         advance();
         return true;
       }
-      if (token === '*') { globs.push(root ?? segments[0] ?? parent ?? '*'); advance(); return true; }
+      if (token === '*') { globs.push([...prefix, ...segments]); advance(); return true; }
       if (!isName(token) || token === 'as') return false;
       segments.push(token);
       advance();
@@ -131,7 +131,7 @@ function useBindings(tree) {
     }
   };
   advance();
-  if (!parse(undefined, undefined) || token !== null || /\S/.test(tree.slice(end))) return null;
+  if (!parse(undefined, []) || token !== null || /\S/.test(tree.slice(end))) return null;
   return { names, globs };
 }
 
@@ -147,11 +147,10 @@ function mayBind(text, name, inertRoot) {
   const parsedUses = [...text.matchAll(/\buse\b([^;]*);/g)].map(([, tree]) => useBindings(tree));
   if (parsedUses.includes(null)) return true;
   // A name this text binds itself (`use evil as h;`, `extern crate evil as h;`) is not the workspace crate of that name.
-  const bound = new Set(parsedUses.flatMap(({ names }) => [...names]));
-  for (const [, alias] of text.matchAll(/\bextern\s+crate\b[^;]*\bas\s+([A-Za-z_][A-Za-z0-9_]*)/g)) bound.add(alias);
+  const bound = aliased(text);
   for (const parsed of parsedUses) {
     if (parsed.names.has(name)) return true;
-    if (parsed.globs.some((root) => !INERT_GLOB_ROOTS.includes(root) && (bound.has(root) || !inertRoot(root)))) return true;
+    if (parsed.globs.some((path) => !inertGlob(path, bound, inertRoot))) return true;
   }
   return /\buse\b(?![^;]*;)/.test(text);
 }
@@ -162,11 +161,30 @@ function mayBind(text, name, inertRoot) {
  * library or this crate's own scope. Explicit other names re-export nothing
  * called `name`.
  */
+// Names `text` binds with `extern crate`, which can alias an outside crate onto any root a glob names.
+function aliased(text) {
+  const names = new Set();
+  for (const [, crate, alias] of text.matchAll(/\bextern\s+crate\s+((?:r#)?[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?/g)) names.add(alias ?? crate);
+  for (const [, tree] of text.matchAll(/\buse\b([^;]*);/g)) for (const name of useBindings(tree)?.names ?? []) names.add(name);
+  return names;
+}
+
+// A glob is inert when its root is the standard library or this crate's scope
+// and the segment that follows is not a name the text bound to an outside
+// crate, or when `inertRoot` vouches for the root. A bound root (an alias of
+// `std`, or a rebound workspace name) is never inert.
+function inertGlob(path, bound, inertRoot) {
+  const [root, next] = path;
+  if (root === undefined || bound.has(root)) return false;
+  if (INERT_GLOB_ROOTS.includes(root)) return !(['self', 'crate', 'super'].includes(root) && next !== undefined && bound.has(next));
+  return inertRoot(root);
+}
+
 export function mayReexport(text, name) {
   for (const [, tree] of text.matchAll(/\bpub(?:\s*\([^)]*\))?\s+use\b([^;]*);/g)) {
     const parsed = useBindings(tree);
     if (parsed === null || parsed.names.has(name)) return true;
-    if (parsed.globs.some((root) => !INERT_GLOB_ROOTS.includes(root))) return true;
+    if (parsed.globs.some((path) => !inertGlob(path, aliased(text), () => false))) return true;
   }
   return false;
 }

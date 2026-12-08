@@ -123,6 +123,12 @@ test('globs from local modules and plain workspace crates are inert; proc-macro 
   kept({ ...withLib('use h::*;'), 'crates/x/Cargo.toml': '[package]\nname = "x"\n\n[dependencies.h]\npackage = "evil"\nversion = "1"\n' });
   // a re-export whose visibility is a macro argument
   kept({ ...withLib('use h::*;'), 'crates/h/src/lib.rs': 'macro_rules! r { ($v:vis) => { $v use evil::serde; } }\nr!(pub);\n' });
+  // Baker Street round 4: self::, crate::, super:: and std:: globs reach an aliased outside crate.
+  for (const head of ['extern crate evil;\nuse self::evil::*;', 'use ::evil as e;\nuse self::e::*;', 'use evil;\nuse crate::evil::*;', 'use ::evil;\nuse self::{evil::*};',
+    '#![no_std]\nextern crate evil as std;\nuse std::*;']) kept(withLib(head));
+  for (const lib of ['extern crate evil;\npub use self::evil::*;', 'use ::evil;\npub use self::evil::*;']) kept({ ...withLib('use h::*;'), 'crates/h/src/lib.rs': lib });
+  // controls: a glob of a real local module, and std, stay inert
+  assert.deepEqual(hitsOf(withLib('mod inner { pub fn f() {} }\nuse self::inner::*;\nuse std::collections::*;')), []);
   assert.deepEqual(hitsOf(withLib('use h::*;')), []);
   const tainted = { ...crate('mod m;\nuse self::m::*;'), 'Cargo.lock': `${LOCK}\n[[package]]\nname = "evil"\nversion = "1.0.0"\n`, 'crates/x/src/m.rs': 'pub use evil::serde;\n' };
   assert.ok(hitsOf(tainted).includes('crates/x/examples/e.rs'));
