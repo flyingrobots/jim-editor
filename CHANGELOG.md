@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Release notes now come from each pull request's `## Changelog` section, as
+  accepted at merge and recorded per merge commit on the `changelog-ledger`
+  branch; later edits to a description cannot change them. A `PR Changelog`
+  check refuses a missing section and any edit to this file (#645).
+
 - The `echo / no text intrinsic` scan no longer counts Echo's test-only module
   chains and example targets as production (#633). A `#[cfg(test)] #[path]`
   module is proven test-only even when its crate holds a `macro_rules!` that
