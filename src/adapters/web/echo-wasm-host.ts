@@ -81,7 +81,11 @@ function readAll(session: EchoSession, buffer: EchoEditBufferRef): EchoEditView 
   if (!read.ok) return read.refusal;
   // A capped read is partial text; never report it as the whole buffer.
   if (read.view.truncated) {
-    return { kind: EchoEditRefusalKinds.TooLarge, message: 'Echo returned a truncated read; the host will not report partial text as whole', issuer: EchoRefusalIssuers.Host };
+    return {
+      kind: EchoEditRefusalKinds.TooLarge,
+      message: 'Echo returned a truncated read; the host will not report partial text as whole',
+      issuer: EchoRefusalIssuers.Host,
+    };
   }
   return read.view;
 }
