@@ -155,3 +155,57 @@ function mayBind(text, name, inertRoot) {
   return /\buse\b(?![^;]*;)/.test(text);
 }
 
+// Names `text` binds with `extern crate`, which can alias an outside crate onto any root a glob names.
+function aliased(text) {
+  const names = new Set();
+  for (const [, crate, alias] of text.matchAll(/\bextern\s+crate\s+((?:r#)?[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?/g)) names.add(alias ?? crate);
+  for (const [, tree] of text.matchAll(/\buse\b([^;]*);/g)) for (const name of useBindings(tree)?.names ?? []) names.add(name);
+  return names;
+}
+
+// A glob is inert when its root is the standard library or this crate's scope
+// and the segment that follows is not a name the text bound to an outside
+// crate, or when `inertRoot` vouches for the root. A bound root (an alias of
+// `std`, or a rebound workspace name) is never inert.
+function inertGlob(path, bound, inertRoot) {
+  const [root, next] = path;
+  if (root === undefined || bound.has(root)) return false;
+  if (INERT_GLOB_ROOTS.includes(root)) return !(['self', 'crate', 'super'].includes(root) && next !== undefined && bound.has(next));
+  return inertRoot(root);
+}
+
+/**
+ * True when a `pub use` item in `text` may re-export an item called `name`:
+ * it binds the name, is unreadable, or globs from anything but the standard
+ * library or this crate's own scope. Explicit other names re-export nothing
+ * called `name`.
+ */
+export function mayReexport(text, name) {
+  for (const [, tree] of text.matchAll(/\bpub(?:\s*\([^)]*\))?\s+use\b([^;]*);/g)) {
+    const parsed = useBindings(tree);
+    if (parsed === null || parsed.names.has(name)) return true;
+    if (parsed.globs.some((path) => path.includes(name) || !inertGlob(path, aliased(text), () => false))) return true;
+  }
+  return false;
+}
+
+/**
+ * The path roots that name another crate: every package in Echo's `lock`
+ * and every dependency key (a rename) in the `manifests` texts, with `-` as
+ * `_`, minus the `workspace` packages. Any other root is a module (#489).
+ */
+export function crateNames(lock, manifests, workspace) {
+  const names = new Set([...lock.matchAll(/^name = "([^"]+)"/gm)].map((match) => match[1]));
+  for (const manifest of manifests) {
+    let dependencies = false;
+    for (const line of (manifest ?? '').split('\n')) {
+      const table = /^\s*\[[^\]]*dependencies\.([A-Za-z0-9_-]+)\]/.exec(line);
+      if (table !== null) names.add(table[1]);
+      const header = /^\s*\[([^\]]+)\]/.exec(line);
+      if (header !== null) { dependencies = /dependencies$/.test(header[1].trim()); continue; }
+      const key = /^\s*([A-Za-z0-9_-]+)\s*=/.exec(line);
+      if (dependencies && key !== null) names.add(key[1]);
+    }
+  }
+  return new Set([...names].map((name) => name.replace(/-/g, '_')).filter((name) => !workspace.has(name)));
+}
