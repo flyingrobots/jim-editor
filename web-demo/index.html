@@ -3,67 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jim in the browser</title>
+<title>jim.</title>
+<meta name="color-scheme" content="dark light">
 <style>
+  /* Theme tokens (shadcn names). Contrast checked: text pairs are at least 4.5:1 in both modes. */
   :root {
-    --background: #070a12;
-    --foreground: #e2e8f0;
-    --card: #0d1220;
-    --border: #1e293b;
-    --muted-foreground: #94a3b8;
-    --primary: #7dd3fc;
-    --primary-foreground: #04121c;
-    --radius: 8px;
+    --background: #16171a;
+    --foreground: #ece7df;
+    --card: #1b1c20;
+    --muted-foreground: #9a968e;
+    --border: #2a2c31;
+    --accent: #e0a458;
+    --accent-foreground: #16171a;
+    --ring: #e0a458;
+    --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: light) {
     :root {
-      --background: #f8fafc;
-      --foreground: #0f172a;
-      --card: #ffffff;
-      --border: #cbd5e1;
-      --muted-foreground: #475569;
-      --primary: #0369a1;
-      --primary-foreground: #ffffff;
+      --background: #f6f2ea;
+      --foreground: #1d1e21;
+      --card: #fbf8f2;
+      --muted-foreground: #5c5850;
+      --border: #d9d3c7;
+      --accent: #8a5a12;
+      --accent-foreground: #fbf8f2;
+      --ring: #8a5a12;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font: 15px/1.5 system-ui, sans-serif; }
-  header, footer { padding: 12px 16px; border-color: var(--border); }
-  header { border-bottom: 1px solid var(--border); display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
-  header h1 { margin: 0; font-size: 18px; }
-  footer { border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 13px; }
-  footer a { color: var(--primary); margin-right: 12px; }
-  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px; }
-  .preview-label { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--muted-foreground); font-size: 13px; }
-  #editor { height: min(70vh, 640px); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; position: relative; background: #070a12; }
-  aside { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 16px; align-self: start; }
-  aside h2 { margin: 4px 0 8px; font-size: 17px; }
-  .progress { margin: 0; color: var(--muted-foreground); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
-  .controls { display: flex; gap: 8px; margin-top: 12px; }
-  button { font: inherit; padding: 6px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--foreground); cursor: pointer; }
-  button:hover { background: var(--primary); color: var(--primary-foreground); }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font: 13px/1.4 var(--font-mono); }
+  .bar { display: flex; align-items: center; gap: 12px; padding: 0 12px; height: 32px; flex: none; background: var(--card); color: var(--muted-foreground); }
+  .top { border-bottom: 1px solid var(--border); justify-content: space-between; }
+  .status { border-top: 1px solid var(--border); font-size: 12px; }
+  .wordmark { color: var(--foreground); font-weight: 700; font-size: 15px; letter-spacing: -0.02em; text-decoration: none; }
+  .wordmark b { color: var(--accent); }
+  .right { display: flex; align-items: center; gap: 12px; }
+  .status .grow { flex: 1; }
+  .bar a { color: var(--muted-foreground); text-decoration: none; }
+  .bar a:hover, .bar a:focus-visible { color: var(--foreground); text-decoration: underline; outline: none; }
+  .badge { border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; padding: 0 8px; font-size: 11px; line-height: 18px; }
+  .tagline { color: var(--muted-foreground); }
+  .stage { flex: 1; min-height: 0; position: relative; }
+  #editor { position: absolute; inset: 0; background: #070a12; }
+  [hidden] { display: none !important; }
+  @media (max-width: 640px) { #st-enc, #st-lang { display: none; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Jim</h1>
-  <span>A modal editor, running in this tab.</span>
+<header class="bar top">
+  <a class="wordmark" href="./" aria-label="jim">jim<b>.</b></a>
+  <span class="tagline" id="tagline" hidden></span>
+  <nav class="right" aria-label="Links">
+    <span class="badge" id="badge">Preview</span>
+    <a href="https://github.com/flyingrobots/jim-editor/tree/main/docs">Docs</a>
+    <a href="https://github.com/flyingrobots/jim-editor">GitHub</a>
+  </nav>
 </header>
-<main>
-  <section>
-    <p class="preview-label" role="note">Preview: edits apply to a local preview buffer; Echo admission in the browser is in progress.</p>
-    <div id="editor" aria-label="Jim editor"></div>
-  </section>
-  <aside aria-label="Modal editing tutorial"><div id="tutorial"></div></aside>
+<main class="stage">
+  <div id="editor" aria-label="Jim editor"></div>
 </main>
-<footer>
-  <a href="https://github.com/flyingrobots/jim-editor">Jim source</a>
-  <a href="https://github.com/flyingrobots/echo">Echo source</a>
-  <a href="https://github.com/flyingrobots/jim-editor/blob/main/ARCHITECTURE.md">Architecture</a>
-  <a href="https://github.com/flyingrobots/jim-editor/blob/main/docs/jim-component-ownership.md">Component ownership (docs/jim-component-ownership.md)</a>
-  <a href="https://github.com/flyingrobots/jim-editor/blob/main/docs/design/0163-browser-echo-host.md">Browser host design</a>
-  <span>Demo file: <code>crates/echo-scene-port/src/camera.rs</code> from Echo (Apache-2.0).</span>
+<footer class="bar status" aria-label="Status">
+  <span id="st-mode">NORMAL</span>
+  <span id="st-pos">Ln 1, Col 1</span>
+  <span class="grow" id="st-tour"></span>
+  <span id="st-enc">UTF-8</span>
+  <span id="st-lang">Rust</span>
+  <span id="st-auth" title="Preview: edits apply to a local preview buffer; Echo admission in the browser is in progress.">Local preview</span>
 </footer>
 <script type="module" src="./demo.js"></script>
 </body>

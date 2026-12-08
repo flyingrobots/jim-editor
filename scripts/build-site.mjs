@@ -24,6 +24,6 @@ await build({
   outfile: resolve(out, 'demo.js'),
   logLevel: 'warning',
 });
-for (const file of ['index.html', 'camera.rs']) copyFileSync(resolve(root, 'web-demo', file), resolve(out, file));
+for (const file of ['index.html', 'welcome.rs']) copyFileSync(resolve(root, 'web-demo', file), resolve(out, file));
 writeFileSync(resolve(out, '.nojekyll'), '');
 console.log(`site written to ${out}`);

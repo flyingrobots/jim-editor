@@ -7,10 +7,11 @@
   `pages: write` and `id-token: write`; a new spec holds every workflow to the
   pin, credential and permission rules.
 
-- A static browser demo page opens Jim into a preloaded Rust file from Echo
-  with a modal-editing tutorial and a plain preview label (#616).
-  `npm run build:site` assembles it. The help text no longer lists undo and
-  redo, which the editor does not provide.
+- The Pages site is Jim itself (#616): a full-viewport editor on an editable
+  `welcome.rs` whose comments are the tutorial, a thin top bar and a thin status
+  bar (mode, line and column, `UTF-8`, `Rust`, `Local preview`), with light and
+  dark theme tokens. `npm run build:site` assembles it. The help text no longer
+  lists undo and redo, which the editor does not provide.
 
 - `npm run build:web` builds the browser bundle from source with a pinned
   esbuild and no `cargo` step (#615, refs #442). `docs/browser-bundle.md`
