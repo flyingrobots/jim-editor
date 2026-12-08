@@ -40,7 +40,10 @@ With the vendored Echo module loaded (stage 2), `src/web/demo.ts` passes
 `mountJimBrowser`. Echo admits and commits every edit with a receipt; the page
 holds no text, and Jim's footer shows `Echo` and `echo · tick N` from the
 runtime. `:about` then shows the tagline "An editor with a memory." and
-`:receipts`, `:try-stale` and `:try-unknown` report what Echo returned. The host
+`:receipts` lists the receipts Echo returned. `:try-stale` and `:try-unknown` read
+at an old head and at a head never held; Echo's read takes no basis, so the host
+adapter compares the requested head with Echo's current head and refuses both as
+`stale-basis` (Echo's own `unknown_basis` comes only from a proposal). The host
 reports its own changes, so `onBufferChanged` is not wired to it.
 
 If the module cannot load, the page stays the stage 1 labelled preview: edits

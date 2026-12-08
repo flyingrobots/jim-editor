@@ -4,8 +4,9 @@
 
 - The Pages site edits through Echo's real `warp-wasm` host (#618): the demo
   passes it to Jim as `echoAuthority`, so the footer shows `Echo` and
-  `echo · tick N`, `:about` shows the tagline, and `:receipts`, `:try-stale`
-  and `:try-unknown` report what Echo returned. The page keeps no text. The
+  `echo · tick N`, `:about` shows the tagline, `:receipts` lists the receipts
+  Echo returned, and `:try-stale` and `:try-unknown` show the host refusing a
+  read at a head other than Echo's current one. The page keeps no text. The
   vendored module is pinned to Echo `dac5712e` (a reproducible CI build, run 47984868832) with its digests and a path-leak scan checked. If it
   cannot load, the page stays the labelled local preview. The WAL is in memory.
 
