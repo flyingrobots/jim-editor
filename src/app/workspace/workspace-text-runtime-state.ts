@@ -1,4 +1,5 @@
 import type { Cmd, RuntimeIssue } from '@flyingrobots/bijou-tui';
+import type { TextWindowBasis } from '../../ports/text-authority-evidence.js';
 import { pushRuntimeIssueToast } from '../../ui/feedback.js';
 import {
   beginEditorProjectionRefresh,
@@ -155,7 +156,7 @@ function applyTextEditResult(
   }
   if (msg.result.kind === WorkspaceTextResultKinds.Obstructed) {
     return shouldIgnoreTextEditObstruction(authority, msg.requestId, model.textRequestId)
-      ? [model, []]
+      ? applyStaleAdmittedBasis(deps, msg.result.admittedTextBasis, model, authority, msg.requestId)
       : applyTextEditObstruction(deps, msg, model, authority);
   }
   if (msg.requestId !== model.textRequestId) {
@@ -235,6 +236,43 @@ function applyAppliedTextEditResult(
   return refreshAfterEdit(deps, applied);
 }
 
+/** A stale obstruction is dropped, but the receipt's head of an admitted edit is never lost: re-read at it. */
+function applyStaleAdmittedBasis(
+  deps: WorkspaceRuntimeDependencies,
+  admitted: TextWindowBasis | undefined,
+  model: WorkspaceModel,
+  authority: Extract<WorkspaceModel['textAuthority'], { kind: typeof WorkspaceTextAuthorityKinds.Opened }>,
+  failedRequestId: number,
+): WorkspaceRuntimeResult {
+  if (admitted == null || failedRequestId > model.textRequestId || model.editor == null) {
+    return [model, []];
+  }
+  const requestId = model.textRequestId + 1;
+  return [{
+    ...model,
+    textRequestId: requestId,
+    textAuthority: workspaceTextAuthorityWithUnobservedBasis(authority, admitted),
+  }, [rereadCmd(deps, authority, admitted, model, requestId)]];
+}
+
+function rereadCmd(
+  deps: WorkspaceRuntimeDependencies,
+  authority: Extract<WorkspaceModel['textAuthority'], { kind: typeof WorkspaceTextAuthorityKinds.Opened }>,
+  basis: TextWindowBasis,
+  model: WorkspaceModel,
+  requestId: number,
+): Cmd<WorkspaceMsg> {
+  return createWorkspaceTextReadCmd({
+    requestId,
+    filePath: authority.filePath,
+    bufferId: authority.bufferId,
+    ...basis,
+    productionTextSession: deps.productionTextSession,
+    atMs: deps.nowMs(),
+    aperture: workspaceTextApertureFromEditor({ scrollRow: model.editor?.scrollRow ?? 0 }, editorViewport(model).height),
+  });
+}
+
 function applyTextEditObstruction(
   deps: WorkspaceRuntimeDependencies,
   msg: Extract<WorkspaceMsg, { type: typeof WorkspaceMessageTypes.TextEditResult }>,
@@ -264,15 +302,7 @@ function applyTextEditObstruction(
   const requestId = toasted.textRequestId + 1;
   return [{ ...toasted, textRequestId: requestId }, [
     ...toastCommands,
-    createWorkspaceTextReadCmd({
-      requestId,
-      filePath: authority.filePath,
-      bufferId: authority.bufferId,
-      ...admitted,
-      productionTextSession: deps.productionTextSession,
-      atMs: deps.nowMs(),
-      aperture: workspaceTextApertureFromEditor(model.editor, editorViewport(model).height),
-    }),
+    rereadCmd(deps, authority, admitted, model, requestId),
   ]];
 }
 

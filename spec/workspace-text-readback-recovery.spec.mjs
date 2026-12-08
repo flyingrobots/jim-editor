@@ -9,163 +9,109 @@ import {
   mockRuntime,
 } from "./workspace-helpers.mjs";
 
-test("an admitted edit whose read-back fails recovers the head from its receipt", async () => {
-  const [viewerKey, runtimeModule, modeModule, authority, profile] =
-    await Promise.all([
-      importDist("app", "workspace", "viewer-key.js"),
-      importDist("app", "workspace", "runtime.js"),
-      importDist("app", "workspace", "editor", "mode.js"),
-      importDist("app", "workspace", "workspace-text-authority.js"),
-      importDist("app", "text-runtime-profile.js"),
-    ]);
+const KEY = { key: "X", ctrl: false, alt: false, shift: true };
+
+async function harness(failures) {
+  const [viewerKey, runtimeModule, modeModule, authority, profile] = await Promise.all([
+    importDist("app", "workspace", "viewer-key.js"),
+    importDist("app", "workspace", "runtime.js"),
+    importDist("app", "workspace", "editor", "mode.js"),
+    importDist("app", "workspace", "workspace-text-authority.js"),
+    importDist("app", "text-runtime-profile.js"),
+  ]);
   const inserts = [];
   const observed = [];
-  let readBackFailures = 1;
-  const productionTextSession = {
+  const state = { failures };
+  const session = {
     insertText: async (request) => {
       inserts.push(request);
       return appliedTextOutcome(`receipt:${inserts.length}`, "aXbc");
     },
     observeWindow: async (request) => {
       observed.push(request);
-      if (readBackFailures > 0) {
-        readBackFailures -= 1;
-        return {
-          kind: "obstructed",
-          obstruction: {
-            issue: { message: "read-back failed", level: "error", source: "command", atMs: 12 },
-          },
-        };
+      if (state.failures > 0) {
+        state.failures -= 1;
+        const issue = { message: "read-back failed", level: "error", source: "command", atMs: 12 };
+        return { kind: "obstructed", obstruction: { issue } };
       }
+      const textBasis = { basisHeadId: request.basisHeadId, byteRange: request.byteRange };
       return {
         kind: "observed",
-        observed: {
-          value: textWindowReading({
-            readingId: `reading:${observed.length}`,
-            lines: ["aXbc"],
-            textBasis: { basisHeadId: request.basisHeadId, byteRange: request.byteRange },
-          }),
-        },
+        observed: { value: textWindowReading({ readingId: `reading:${observed.length}`, lines: ["aXbc"], textBasis }) },
       };
     },
     observeCausalLineDiff: async (request) => ({
       kind: "causal-line-diff-observed",
       reading: {
-        worldlineId: "fixture:worldline",
-        basisHeadId: request.basisHeadId,
-        nextHeadId: request.nextHeadId,
-        insertedLineCount: 0,
-        deletedLineCount: 0,
-        tickReceiptIds: [],
-        rewriteIds: [],
-        diffIds: [],
-        markers: [],
-        deletions: [],
-        observerVersion: "test-fixture",
+        worldlineId: "fixture:worldline", basisHeadId: request.basisHeadId, nextHeadId: request.nextHeadId,
+        insertedLineCount: 0, deletedLineCount: 0, tickReceiptIds: [], rewriteIds: [], diffIds: [],
+        markers: [], deletions: [], observerVersion: "test-fixture",
       },
     }),
   };
-  const runtime = runtimeModule.createWorkspaceRuntime(mockRuntime({ productionTextSession }));
+  const runtime = runtimeModule.createWorkspaceRuntime(mockRuntime({ productionTextSession: session }));
   const model = textWorkspaceModel(modeModule, authority, profile, {
-    mode: modeModule.EditorModes.Insert,
-    lines: ["abc"],
-    cursorCol: 1,
+    mode: modeModule.EditorModes.Insert, lines: ["abc"], cursorCol: 1,
   });
-  const key = { key: "X", ctrl: false, alt: false, shift: true };
+  const press = (from) => viewerKey.updateViewerFromKey(KEY, from, mockDeps().sourceHighlighter, session);
+  return { inserts, observed, state, runtime, model, press, authority };
+}
 
-  const [pending, editCommands] = viewerKey.updateViewerFromKey(
-    key, model, mockDeps().sourceHighlighter, productionTextSession,
-  );
-  const [afterFailure, recoveryCommands] = runtime.update(await editCommands[0](), pending);
-  assert.equal(afterFailure.textAuthority.lastObstruction.message, "read-back failed");
-  const recoveryMessages = [];
-  for (const command of recoveryCommands) {
+async function readMessages(commands) {
+  const messages = [];
+  for (const command of commands) {
     const message = await command();
     if (message?.type === "text-read-result") {
-      recoveryMessages.push(message);
+      messages.push(message);
     }
   }
-  assert.equal(recoveryMessages.length, 1);
-  assert.equal(observed.at(-1).basisHeadId, "fixture:head:receipt:1");
-  const [recovered] = runtime.update(recoveryMessages[0], afterFailure);
+  return messages;
+}
 
-  const [, nextCommands] = viewerKey.updateViewerFromKey(
-    key, recovered, mockDeps().sourceHighlighter, productionTextSession,
-  );
-  await nextCommands[0]();
-  assert.equal(inserts.length, 2);
-  assert.equal(inserts[1].basisHeadId, "fixture:head:receipt:1");
+test("an admitted edit whose read-back fails recovers the head from its receipt", async () => {
+  const h = await harness(1);
+  const [pending, editCommands] = h.press(h.model);
+  const [afterFailure, recovery] = h.runtime.update(await editCommands[0](), pending);
+  assert.equal(afterFailure.textAuthority.lastObstruction.message, "read-back failed");
+  const reads = await readMessages(recovery);
+  assert.equal(reads.length, 1);
+  assert.equal(h.observed.at(-1).basisHeadId, "fixture:head:receipt:1");
+  const [recovered] = h.runtime.update(reads[0], afterFailure);
+  const [, next] = h.press(recovered);
+  await next[0]();
+  assert.equal(h.inserts.length, 2);
+  assert.equal(h.inserts[1].basisHeadId, "fixture:head:receipt:1");
+});
+
+test("a later admitted edit whose read-back fails is not dropped as a stale obstruction", async () => {
+  const h = await harness(1);
+  const [pending, editCommands] = h.press(h.model);
+  const failed = await editCommands[0]();
+  const earlier = { message: "earlier", level: "error", source: "command", atMs: 1 };
+  const obstructedFirst = {
+    ...pending,
+    textRequestId: pending.textRequestId + 1,
+    textAuthority: h.authority.workspaceTextAuthorityWithObstruction(pending.textAuthority, 99, earlier),
+  };
+  const [, recovery] = h.runtime.update(failed, obstructedFirst);
+  const reads = await readMessages(recovery);
+  assert.equal(reads.length, 1);
+  assert.equal(h.observed.at(-1).basisHeadId, "fixture:head:receipt:1");
 });
 
 test("a second read-back failure still leaves the editor able to re-read before editing", async () => {
-  const [viewerKey, runtimeModule, modeModule, authority, profile] =
-    await Promise.all([
-      importDist("app", "workspace", "viewer-key.js"),
-      importDist("app", "workspace", "runtime.js"),
-      importDist("app", "workspace", "editor", "mode.js"),
-      importDist("app", "workspace", "workspace-text-authority.js"),
-      importDist("app", "text-runtime-profile.js"),
-    ]);
-  const inserts = [];
-  const observed = [];
-  let readBackFailures = 2;
-  const productionTextSession = {
-    insertText: async (request) => {
-      inserts.push(request);
-      return appliedTextOutcome(`receipt:${inserts.length}`, "aXbc");
-    },
-    observeWindow: async (request) => {
-      observed.push(request);
-      if (readBackFailures > 0) {
-        readBackFailures -= 1;
-        return {
-          kind: "obstructed",
-          obstruction: {
-            issue: { message: "read-back failed", level: "error", source: "command", atMs: 12 },
-          },
-        };
-      }
-      return {
-        kind: "observed",
-        observed: {
-          value: textWindowReading({
-            readingId: `reading:${observed.length}`,
-            lines: ["aXbc"],
-            textBasis: { basisHeadId: request.basisHeadId, byteRange: request.byteRange },
-          }),
-        },
-      };
-    },
-    observeCausalLineDiff: async () => {
-      throw new Error("no line diff expected");
-    },
-  };
-  const runtime = runtimeModule.createWorkspaceRuntime(mockRuntime({ productionTextSession }));
-  const model = textWorkspaceModel(modeModule, authority, profile, {
-    mode: modeModule.EditorModes.Insert,
-    lines: ["abc"],
-    cursorCol: 1,
-  });
-  const key = { key: "X", ctrl: false, alt: false, shift: true };
-  const [pending, editCommands] = viewerKey.updateViewerFromKey(
-    key, model, mockDeps().sourceHighlighter, productionTextSession,
-  );
-  const [afterFailure, recoveryCommands] = runtime.update(await editCommands[0](), pending);
-  for (const command of recoveryCommands) {
-    const message = await command();
-    if (message?.type === "text-read-result") {
-      runtime.update(message, afterFailure);
-    }
+  const h = await harness(2);
+  const [pending, editCommands] = h.press(h.model);
+  const [afterFailure, recovery] = h.runtime.update(await editCommands[0](), pending);
+  for (const message of await readMessages(recovery)) {
+    h.runtime.update(message, afterFailure);
   }
-  assert.equal(readBackFailures, 0);
+  assert.equal(h.state.failures, 0);
   // The recovery read failed too; the next keystroke re-reads at the admitted head instead of editing at the old one.
-  const [, rereadCommands] = viewerKey.updateViewerFromKey(
-    key, afterFailure, mockDeps().sourceHighlighter, productionTextSession,
-  );
-  const reread = await rereadCommands[0]();
-  assert.equal(reread.type, "text-read-result");
-  assert.equal(inserts.length, 1);
-  assert.equal(observed.at(-1).basisHeadId, "fixture:head:receipt:1");
+  const [, reread] = h.press(afterFailure);
+  assert.equal((await reread[0]()).type, "text-read-result");
+  assert.equal(h.inserts.length, 1);
+  assert.equal(h.observed.at(-1).basisHeadId, "fixture:head:receipt:1");
 });
 
 function textWorkspaceModel(modeModule, authority, profile, editorOverrides) {
